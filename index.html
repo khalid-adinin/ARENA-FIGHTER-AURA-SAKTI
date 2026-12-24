@@ -97,6 +97,15 @@
   #logLawan .pemain { color:#fde68a; }
   #logLawan .musuh { color:#fca5a5; }
   #logLawan .sistem { color:#86efac; font-weight:700; }
+
+  .bar.exp i { background:linear-gradient(90deg,#7c3aed,#c084fc); }
+  .statrow { display:flex; align-items:center; gap:10px; background:rgba(0,0,0,.3);
+    border-radius:12px; padding:10px 12px; margin-top:8px; text-align:left; }
+  .statrow .info { flex:1; }
+  .statrow b { font-size:14px; }
+  .statrow small { display:block; color:#cbd5e1; font-size:11px; margin-top:2px; line-height:1.45; }
+  .statrow .nilai { font-size:18px; font-weight:800; min-width:28px; text-align:center; }
+  .statrow button { width:44px; margin:0; padding:10px 0; font-size:18px; }
   .hidden { display: none; }
 </style>
 </head>
@@ -141,11 +150,20 @@
       <div><b id="stWin">0</b>Batu Aura</div>
       <div><b id="stLose">0</b>Mata Latihan</div>
     </div>
+    <div class="bar exp"><i id="barExp" style="width:0%"></i></div>
+    <div class="hpteks" id="teksExp" style="text-align:center"></div>
     <p class="msg ok">Watak kau dah hidup di Kota Gelanggang.</p>
     <h3 style="margin-top:16px">Kampung Latihan</h3>
     <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Pilih misi. Tenaga Misi ditolak bila perlawanan bermula.</p>
     <div id="senaraiMisi"><p class="msg">Memuatkan misi...</p></div>
     <p id="msgMisi" class="msg"></p>
+    <h3 style="margin-top:20px">Latihan</h3>
+    <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Naik level dapat 3 Mata Latihan. Tekan + untuk kuatkan stat.</p>
+    <div id="senaraiStat"></div>
+    <p id="msgLatihan" class="msg"></p>
+    <h3 style="margin-top:20px">Dewan Aliran</h3>
+    <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Teknik terbuka sendiri bila level cukup.</p>
+    <div id="senaraiTeknikDewan"><p class="msg">Memuatkan teknik...</p></div>
     <button id="btnLogout" class="second">LOG KELUAR</button>
   </div>
 
@@ -179,7 +197,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 5</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 6</p>
 </div>
 
 <script>
@@ -276,9 +294,12 @@ async function semakWatak() {
     $("stEnergy").textContent = watak.mission_energy + "/50";
     $("stWin").textContent = watak.aura_stone;
     $("stLose").textContent = watak.training_points;
+    await syncTeknik();
+    paparKemajuan();
     if (await semakBattleAktif()) return;
     tunjuk("skrinUtama");
     muatMisi();
+    muatTeknikDewan();
   } catch(e) {
     simpanSesi(null);
     tunjuk("skrinAuth");
@@ -288,6 +309,61 @@ async function semakWatak() {
 
 const warnaAliran = {silat:"#22C55E",taekwondo:"#38BDF8",karate:"#EF4444",muay_thai:"#F97316",aikido:"#E2E8F0",wing_chun:"#FACC15",shaolin:"#A855F7",mma:"#F43F5E"};
 const namaAliranMap = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
+
+
+async function syncTeknik() {
+  try {
+    const hasil = await panggil("/rest/v1/rpc/sync_character_techniques", {
+      method: "POST", body: {}
+    });
+    if (hasil && hasil.teknik_baru && hasil.teknik_baru.length) {
+      mesej("msgLatihan", "⚡ Teknik baru terbuka: " + hasil.teknik_baru.join(", "), true);
+    }
+  } catch(e) { mesej("msgLatihan", e.message); }
+}
+function paparKemajuan() {
+  const perlu = watakSemasa.level * 100;
+  $("barExp").style.width = Math.min(100, watakSemasa.exp / perlu * 100) + "%";
+  $("teksExp").textContent = "EXP " + watakSemasa.exp + "/" + perlu +
+    " ke Level " + (watakSemasa.level + 1);
+  $("stLose").textContent = watakSemasa.training_points;
+  const stat = [
+    ["strength","💪 Kekuatan",watakSemasa.stat_strength,"+1 serangan setiap mata"],
+    ["endurance","🛡️ Daya Tahan",watakSemasa.stat_endurance,"+5 HP maksimum dan +1 pertahanan setiap mata"],
+    ["speed","💨 Kelajuan",watakSemasa.stat_speed,"Bergerak dulu. Setiap 2 mata, +1 mengelak"],
+    ["spirit","🔥 Semangat",watakSemasa.stat_spirit,"Setiap 2 mata, +1 crit. Asas aura kau"]
+  ];
+  $("senaraiStat").innerHTML = stat.map(x =>
+    '<div class="statrow"><div class="info"><b>' + x[1] + '</b><small>' + x[3] +
+    '</small></div><div class="nilai">' + x[2] + '</div>' +
+    '<button ' + (watakSemasa.training_points <= 0 ? 'disabled' : '') +
+    ' onclick="agihStat(\'' + x[0] + '\')">+</button></div>'
+  ).join("");
+}
+async function agihStat(stat) {
+  try {
+    const hasil = await panggil("/rest/v1/rpc/allocate_training", {
+      method: "POST", body: { p_stat: stat }
+    });
+    Object.assign(watakSemasa, hasil);
+    paparKemajuan();
+    mesej("msgLatihan", "Stat naik. Baki Mata Latihan: " + hasil.training_points, true);
+  } catch(e) { mesej("msgLatihan", e.message); }
+}
+async function muatTeknikDewan() {
+  try {
+    const semua = await panggil("/rest/v1/techniques?select=*&martial_art_id=eq." +
+      watakSemasa.martial_art_id + "&is_active=eq.true&order=sort_order");
+    $("senaraiTeknikDewan").innerHTML = (semua || []).map(t => {
+      const terbuka = watakSemasa.level >= t.unlock_level;
+      return '<div class="misi"><b>' + (terbuka ? '⚡ ' : '🔒 ') + t.name + '</b>' +
+        '<small>' + t.description + '</small>' +
+        '<small>Power ' + t.power + (t.hit_count > 1 ? ' × ' + t.hit_count + ' pukulan' : '') +
+        ' · Tenaga ' + t.energy_cost + ' · Cooldown ' + t.cooldown_turns + ' pusingan</small>' +
+        '<small>' + (terbuka ? 'Terbuka dan terpasang' : 'Terbuka pada Level ' + t.unlock_level) + '</small></div>';
+    }).join("");
+  } catch(e) { $("senaraiTeknikDewan").innerHTML = '<p class="msg err">' + e.message + '</p>'; }
+}
 
 async function muatMisi() {
   try {
