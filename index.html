@@ -72,6 +72,31 @@
     padding: 10px; text-align: center; font-size: 12px; color: #cbd5e1;
   }
   .stat b { display: block; font-size: 17px; color: #fff; }
+
+  .misi { background:rgba(0,0,0,.3); border:1px solid rgba(255,255,255,.14);
+    border-radius:12px; padding:12px; margin-top:10px; text-align:left; }
+  .misi b { font-size:15px; }
+  .misi small { display:block; color:#cbd5e1; font-size:12px; margin-top:3px; line-height:1.5; }
+  .misi button { margin-top:10px; padding:11px; }
+  .lawan { display:flex; gap:10px; }
+  .fighter { flex:1; background:rgba(0,0,0,.3); border-radius:12px; padding:12px; text-align:center; }
+  .fighter .muka { width:54px; height:54px; border-radius:50%; margin:0 auto 8px;
+    box-shadow:0 0 20px currentColor; }
+  .fighter b { display:block; font-size:15px; color:#fff; }
+  .fighter small { color:#cbd5e1; font-size:11px; }
+  .bar { height:14px; background:#1e293b; border-radius:99px; overflow:hidden; margin-top:9px; }
+  .bar i { display:block; height:100%; border-radius:99px; transition:width .5s; }
+  .bar.hp i { background:linear-gradient(90deg,#16a34a,#4ade80); }
+  .bar.hp.musuh i { background:linear-gradient(90deg,#dc2626,#f87171); }
+  .bar.tenaga i { background:linear-gradient(90deg,#2563eb,#38bdf8); }
+  .hpteks { font-size:12px; color:#e2e8f0; margin-top:5px; }
+  .teknik button { text-align:left; }
+  .teknik button small { display:block; font-weight:400; font-size:12px; opacity:.85; margin-top:2px; }
+  #logLawan { margin-top:14px; max-height:260px; overflow-y:auto; text-align:left;
+    background:rgba(0,0,0,.35); border-radius:12px; padding:12px; font-size:13px; line-height:1.65; }
+  #logLawan .pemain { color:#fde68a; }
+  #logLawan .musuh { color:#fca5a5; }
+  #logLawan .sistem { color:#86efac; font-weight:700; }
   .hidden { display: none; }
 </style>
 </head>
@@ -117,11 +142,44 @@
       <div><b id="stLose">0</b>Mata Latihan</div>
     </div>
     <p class="msg ok">Watak kau dah hidup di Kota Gelanggang.</p>
+    <h3 style="margin-top:16px">Kampung Latihan</h3>
+    <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Pilih misi. Tenaga Misi ditolak bila perlawanan bermula.</p>
+    <div id="senaraiMisi"><p class="msg">Memuatkan misi...</p></div>
+    <p id="msgMisi" class="msg"></p>
     <button id="btnLogout" class="second">LOG KELUAR</button>
   </div>
 
+
+  <!-- SKRIN LAWAN NPC -->
+  <div id="skrinLawan" class="card hidden">
+    <h3 id="tajukMisi" style="text-align:center"></h3>
+    <p id="pusingan" style="text-align:center;color:#cbd5e1;font-size:12px;margin:4px 0 14px"></p>
+    <div class="lawan">
+      <div class="fighter" id="kadPemain">
+        <div class="muka" id="mukaPemain"></div>
+        <b id="namaPemain"></b>
+        <small id="infoPemain"></small>
+        <div class="bar hp"><i id="barHpPemain" style="width:100%"></i></div>
+        <div class="hpteks" id="hpPemain"></div>
+        <div class="bar tenaga"><i id="barTenaga" style="width:100%"></i></div>
+        <div class="hpteks" id="tenagaPemain"></div>
+      </div>
+      <div class="fighter" style="color:#ef4444">
+        <div class="muka" style="background:#ef4444"></div>
+        <b id="namaMusuh"></b>
+        <small id="infoMusuh"></small>
+        <div class="bar hp musuh"><i id="barHpMusuh" style="width:100%"></i></div>
+        <div class="hpteks" id="hpMusuh"></div>
+      </div>
+    </div>
+    <div id="senaraiTeknik" class="teknik"></div>
+    <p id="msgLawan" class="msg"></p>
+    <div id="logLawan"></div>
+    <button id="btnKembali" class="second hidden">KEMBALI KE KOTA GELANGGANG</button>
+  </div>
+
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 4</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 5</p>
 </div>
 
 <script>
@@ -129,11 +187,14 @@ const SUPABASE_URL = "https://ibjzlppuhkmxxtbeyigc.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_2xDbdu8AbNB1MaFU2rCYuA_8QqIqTcA";
 const $ = id => document.getElementById(id);
 let aliranDipilih = null;
+let watakSemasa = null;
+let battleSemasa = null;
+let teknikSemasa = [];
 let sesi = null;
 try { sesi = JSON.parse(localStorage.getItem("arena_sesi") || "null"); } catch(e) {}
 
 function tunjuk(id) {
-  ["skrinAuth","skrinCipta","skrinUtama"].forEach(x =>
+  ["skrinAuth","skrinCipta","skrinUtama","skrinLawan"].forEach(x =>
     $(x).classList.toggle("hidden", x !== id));
   $("msgLoad").textContent = "";
 }
@@ -205,6 +266,7 @@ async function semakWatak() {
     const senarai = await panggil("/rest/v1/characters?select=*&user_id=eq." + sesi.user.id);
     const watak = senarai && senarai[0];
     if (!watak) { tunjuk("skrinCipta"); muatAliran(); return; }
+    watakSemasa = watak;
     const namaAliran = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
     $("namaWatak").textContent = watak.fighter_name;
     $("infoAliran").textContent = "Aliran " + (namaAliran[watak.martial_art_id] || watak.martial_art_id);
@@ -214,13 +276,173 @@ async function semakWatak() {
     $("stEnergy").textContent = watak.mission_energy + "/50";
     $("stWin").textContent = watak.aura_stone;
     $("stLose").textContent = watak.training_points;
+    if (await semakBattleAktif()) return;
     tunjuk("skrinUtama");
+    muatMisi();
   } catch(e) {
     simpanSesi(null);
     tunjuk("skrinAuth");
     mesej("msgAuth", e.message);
   }
 }
+
+const warnaAliran = {silat:"#22C55E",taekwondo:"#38BDF8",karate:"#EF4444",muay_thai:"#F97316",aikido:"#E2E8F0",wing_chun:"#FACC15",shaolin:"#A855F7",mma:"#F43F5E"};
+const namaAliranMap = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
+
+async function muatMisi() {
+  try {
+    const misi = await panggil("/rest/v1/missions?select=*&zone_id=eq.kampung_latihan&is_active=eq.true&order=sort_order");
+    const musuh = await panggil("/rest/v1/npc_enemies?select=*&zone_id=eq.kampung_latihan");
+    const petaMusuh = {};
+    (musuh || []).forEach(e => petaMusuh[e.id] = e);
+    $("senaraiMisi").innerHTML = (misi || []).map(m => {
+      const e = petaMusuh[m.enemy_id] || {};
+      const kunci = watakSemasa.level < m.required_level;
+      const tenagaKurang = watakSemasa.mission_energy < m.energy_cost;
+      return '<div class="misi"><b>' + m.name + (e.is_boss ? ' 👑 BOSS' : '') + '</b>' +
+        '<small>' + m.description + '</small>' +
+        '<small>Musuh: <b style="color:#fff">' + (e.name || '-') + '</b> · Level ' + (e.level || '-') +
+        ' · HP ' + (e.max_hp || '-') + '</small>' +
+        '<small>Ganjaran: +' + m.exp_reward + ' EXP · +' + m.gold_reward + ' Emas · Tenaga ' + m.energy_cost + '</small>' +
+        '<button ' + ((kunci || tenagaKurang) ? 'disabled' : '') +
+        ' onclick="mulaMisi(\'' + m.id + '\')">' +
+        (kunci ? '🔒 PERLU LEVEL ' + m.required_level : tenagaKurang ? 'TENAGA MISI TIDAK CUKUP' : '⚔️ LAWAN') +
+        '</button></div>';
+    }).join("");
+  } catch(e) { mesej("msgMisi", e.message); }
+}
+
+async function mulaMisi(missionId) {
+  mesej("msgMisi", "Masuk gelanggang...", true);
+  try {
+    const b = await panggil("/rest/v1/rpc/start_mission", {
+      method: "POST", body: { p_mission_id: missionId }
+    });
+    battleSemasa = b;
+    watakSemasa.mission_energy = b.mission_energy;
+    $("stEnergy").textContent = b.mission_energy + "/50";
+    await paparLawan([]);
+  } catch(e) { mesej("msgMisi", e.message); }
+}
+
+async function semakBattleAktif() {
+  try {
+    const senarai = await panggil("/rest/v1/battles?select=*&attacker_character_id=eq." +
+      watakSemasa.id + "&status=eq.berlangsung&order=started_at.desc&limit=1");
+    const b = senarai && senarai[0];
+    if (!b) return false;
+    const musuh = await panggil("/rest/v1/npc_enemies?select=*&id=eq." + b.enemy_id);
+    const misi = await panggil("/rest/v1/missions?select=*&id=eq." + b.mission_id);
+    battleSemasa = {
+      battle_id: b.id, mission_id: b.mission_id,
+      mission_name: misi && misi[0] ? misi[0].name : "Misi",
+      enemy_name: musuh && musuh[0] ? musuh[0].name : "Musuh",
+      enemy_level: musuh && musuh[0] ? musuh[0].level : "-",
+      player_hp: b.player_hp, player_max_hp: b.player_max_hp,
+      enemy_hp: b.enemy_hp, enemy_max_hp: b.enemy_max_hp,
+      player_energy: b.player_energy, current_round: b.current_round,
+      cooldowns: b.cooldowns || {}, status: b.status
+    };
+    const log = await panggil("/rest/v1/battle_logs?select=*&battle_id=eq." + b.id + "&order=id");
+    await paparLawan(log || []);
+    return true;
+  } catch(e) { return false; }
+}
+
+async function muatTeknik() {
+  const milik = await panggil("/rest/v1/character_techniques?select=technique_id,slot_no&character_id=eq." +
+    watakSemasa.id + "&slot_no=not.is.null&order=slot_no");
+  const semua = await panggil("/rest/v1/techniques?select=*&martial_art_id=eq." + watakSemasa.martial_art_id);
+  const peta = {};
+  (semua || []).forEach(t => peta[t.id] = t);
+  teknikSemasa = (milik || []).map(x => peta[x.technique_id]).filter(Boolean);
+}
+
+async function paparLawan(logAwal) {
+  await muatTeknik();
+  const b = battleSemasa;
+  $("tajukMisi").textContent = b.mission_name;
+  $("namaPemain").textContent = watakSemasa.fighter_name;
+  $("infoPemain").textContent = "Level " + watakSemasa.level + " · " + (namaAliranMap[watakSemasa.martial_art_id] || "");
+  $("kadPemain").style.color = warnaAliran[watakSemasa.martial_art_id] || "#facc15";
+  $("mukaPemain").style.background = warnaAliran[watakSemasa.martial_art_id] || "#facc15";
+  $("namaMusuh").textContent = b.enemy_name;
+  $("infoMusuh").textContent = "Level " + b.enemy_level;
+  $("logLawan").innerHTML = "";
+  (logAwal || []).forEach(tambahLog);
+  if (!logAwal || !logAwal.length) {
+    tambahLog({actor:"sistem", log_text: watakSemasa.fighter_name + " berdepan " + b.enemy_name + ". Pilih teknik kau."});
+  }
+  $("btnKembali").classList.add("hidden");
+  mesej("msgLawan", "", true);
+  kemasLawan();
+  tunjuk("skrinLawan");
+}
+
+function kemasLawan() {
+  const b = battleSemasa;
+  $("pusingan").textContent = b.status === "selesai" ? "Perlawanan selesai" : "Pusingan " + b.current_round;
+  $("barHpPemain").style.width = Math.max(0, b.player_hp / b.player_max_hp * 100) + "%";
+  $("hpPemain").textContent = "HP " + b.player_hp + "/" + b.player_max_hp;
+  $("barHpMusuh").style.width = Math.max(0, b.enemy_hp / b.enemy_max_hp * 100) + "%";
+  $("hpMusuh").textContent = "HP " + b.enemy_hp + "/" + b.enemy_max_hp;
+  $("barTenaga").style.width = b.player_energy + "%";
+  $("tenagaPemain").textContent = "Tenaga " + b.player_energy + "/100";
+  if (b.status === "selesai") {
+    $("senaraiTeknik").innerHTML = "";
+    $("btnKembali").classList.remove("hidden");
+    return;
+  }
+  let html = '<button onclick="serang(\'serangan_asas\')">👊 Serangan Asas' +
+    '<small>Power 100 · Tenaga 0</small></button>';
+  teknikSemasa.forEach(t => {
+    const cd = (b.cooldowns && b.cooldowns[t.id]) || 0;
+    const kurang = b.player_energy < t.energy_cost;
+    html += '<button ' + ((cd > 0 || kurang) ? 'disabled' : '') +
+      ' onclick="serang(\'' + t.id + '\')">⚡ ' + t.name +
+      '<small>Power ' + t.power + (t.hit_count > 1 ? ' × ' + t.hit_count + ' pukulan' : '') +
+      ' · Tenaga ' + t.energy_cost +
+      (cd > 0 ? ' · Cooldown ' + cd + ' pusingan' : kurang ? ' · Tenaga tidak cukup' : '') +
+      '<br>' + t.description + '</small></button>';
+  });
+  html += '<button class="second" onclick="serang(\'tarik_nafas\')">🌬️ Tarik Nafas' +
+    '<small>Pulih 35 tenaga lawan, musuh tetap menyerang</small></button>';
+  $("senaraiTeknik").innerHTML = html;
+}
+
+function tambahLog(l) {
+  const div = document.createElement("div");
+  div.className = l.actor || "sistem";
+  div.textContent = l.log_text;
+  $("logLawan").appendChild(div);
+  $("logLawan").scrollTop = $("logLawan").scrollHeight;
+}
+
+async function serang(techniqueId) {
+  document.querySelectorAll("#senaraiTeknik button").forEach(x => x.disabled = true);
+  mesej("msgLawan", "Aura bergetar...", true);
+  try {
+    const hasil = await panggil("/rest/v1/rpc/battle_attack", {
+      method: "POST",
+      body: { p_battle_id: battleSemasa.battle_id, p_technique_id: techniqueId }
+    });
+    battleSemasa = Object.assign({}, battleSemasa, hasil);
+    mesej("msgLawan", "", true);
+    for (const l of (hasil.logs || [])) {
+      tambahLog(l);
+      await new Promise(r => setTimeout(r, 450));
+    }
+    kemasLawan();
+    if (hasil.status === "selesai") {
+      mesej("msgLawan", hasil.attacker_won ? "🏆 MENANG!" : "💀 KALAH. Cuba lagi.", hasil.attacker_won);
+    }
+  } catch(e) {
+    mesej("msgLawan", e.message);
+    kemasLawan();
+  }
+}
+$("btnKembali").onclick = () => { battleSemasa = null; semakWatak(); };
+
 $("btnLogin").onclick = async () => {
   mesej("msgAuth", "Sedang log masuk...", true);
   try {
