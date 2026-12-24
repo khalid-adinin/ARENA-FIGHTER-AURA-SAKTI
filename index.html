@@ -112,7 +112,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 13</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 14</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -220,7 +220,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 13</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 14</p>
 </div>
 
 <script>
@@ -700,7 +700,7 @@ function resetAnimasi() {
   anim = {
     p: {x:0,y:0,putar:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.35,side:0},
     e: {x:0,y:0,putar:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.18,side:0},
-    floaters: [], effects: [], jejaks: [], habuks: [], shake: 0, flash: null, sorak: 0
+    floaters: [], effects: [], jejaks: [], habuks: [], letups: [], shake: 0, flash: null, sorak: 0, zoom: null, gelap: null, banner: null
   };
 }
 resetAnimasi();
@@ -737,6 +737,16 @@ function lukisGelanggang(now) {
   const ctx = cv.getContext("2d");
   ctx.clearRect(0,0,800,500);
   ctx.save();
+  if (anim.zoom) {
+    const zt = (now - anim.zoom.mula) / anim.zoom.masa;
+    if (zt >= 1) anim.zoom = null;
+    else {
+      const skalaZoom = 1 + anim.zoom.kuat * Math.sin(Math.PI * zt);
+      ctx.translate(400, 310);
+      ctx.scale(skalaZoom, skalaZoom);
+      ctx.translate(-anim.zoom.x, -310);
+    }
+  }
   if (anim.shake > .3) {
     ctx.translate((Math.random()-.5)*anim.shake,(Math.random()-.5)*anim.shake);
     anim.shake *= .82;
@@ -759,8 +769,44 @@ function lukisGelanggang(now) {
   lukisSpriteFighter(ctx, 540 + anim.e.x + (bebasE ? idleE.x : 0),
     425 + (bebasE ? idleE.y : 0) + (anim.e.y || 0), -1, "#ef4444", anim.e,
     "musuh", now, boss ? 1.18 : 1, boss ? 0 : hashMusuh % 4);
+  lukisLetup(ctx, now);
   lukisKesan(ctx, now);
   lukisJejak(ctx, now);
+  if (anim.gelap) {
+    const gt = (now - anim.gelap.mula) / anim.gelap.masa;
+    if (gt >= 1) anim.gelap = null;
+    else {
+      ctx.save();
+      ctx.globalAlpha = Math.sin(Math.PI * gt) * anim.gelap.kuat;
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(-60, -60, 920, 620);
+      ctx.restore();
+    }
+  }
+  if (anim.banner) {
+    const bt = (now - anim.banner.mula) / 780;
+    if (bt >= 1) anim.banner = null;
+    else {
+      const masuk = Math.min(1, bt / .18);
+      const keluar = bt > .78 ? 1 - (bt - .78) / .22 : 1;
+      ctx.save();
+      ctx.globalAlpha = keluar;
+      ctx.translate(400, 205);
+      ctx.scale(.7 + masuk * .3, .7 + masuk * .3);
+      ctx.fillStyle = "rgba(2,6,23,.78)";
+      ctx.fillRect(-330, -34, 660, 68);
+      ctx.fillStyle = anim.banner.warna;
+      ctx.fillRect(-330, -34, 660, 5);
+      ctx.fillRect(-330, 29, 660, 5);
+      ctx.font = "900 38px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 7; ctx.strokeStyle = "rgba(0,0,0,.8)";
+      ctx.strokeText(anim.banner.teks.toUpperCase(), 0, 13);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(anim.banner.teks.toUpperCase(), 0, 13);
+      ctx.restore();
+    }
+  }
   if (anim.flash) {
     const ft = (now - anim.flash.mula) / 180;
     if (ft >= 1) anim.flash = null;
@@ -819,6 +865,24 @@ function lukisHabuk(ctx, now) {
     ctx.beginPath();
     ctx.ellipse(h.x + h.vx * t, h.y - t * 22, h.r * (1 + t * 1.7), h.r * .42 * (1 + t), 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  });
+}
+function lukisLetup(ctx, now) {
+  anim.letups = anim.letups.filter(e => now - e.mula < 620);
+  anim.letups.forEach(e => {
+    const t = Math.max(0, (now - e.mula) / 620);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * .85;
+    ctx.strokeStyle = e.warna;
+    ctx.lineWidth = 7 - t * 4;
+    ctx.beginPath();
+    ctx.ellipse(e.x, 428, 34 + t * 150, 10 + t * 38, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = (1 - t) * .4;
+    ctx.beginPath();
+    ctx.ellipse(e.x, 428, 18 + t * 95, 6 + t * 24, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   });
 }
@@ -1116,6 +1180,20 @@ async function animasiLog(l) {
     }[aliran] || {jarak:92, masa:170};
     const jarak = asas ? Math.round(profil.jarak * .82) : profil.jarak;
     const masaGerak = asas ? Math.round(profil.masa * .78) : profil.masa;
+    const pukulanSambungan = /pukulan [2-9]/i.test(l.action_name || "");
+    if (!asas && !pukulanSambungan) {
+      const warnaCas = penyerang === "p" ? warnaPemain : "#ef4444";
+      A.aura = 1;
+      anim.gelap = {mula: performance.now(), masa: 760, kuat: .52};
+      anim.banner = {teks: (l.action_name || "JURUS").replace(/ pukulan 1$/i, ""),
+        warna: warnaCas, mula: performance.now()};
+      anim.zoom = {x: penyerang === "p" ? 330 : 470, mula: performance.now(), masa: 760, kuat: .1};
+      anim.letups.push({x: penyerang === "p" ? 260 : 540, warna: warnaCas, mula: performance.now()});
+      semburHabuk(penyerang === "p" ? 260 : 540, 2);
+      bunyi("tenaga", .8);
+      if (navigator.vibrate) navigator.vibrate(18);
+      await tunggu(430);
+    }
     A.aura = 1;
     await tween(masaGerak, t => {
       const lengkung = Math.sin(Math.PI * t);
@@ -1177,6 +1255,12 @@ async function animasiLog(l) {
       D.lean = -[.05, .09, .15, .2][tahap];
       anim.shake = [8, 13, 20, 28][tahap];
       if (tahap >= 2) anim.sorak = performance.now();
+      if (l.is_crit) {
+        anim.zoom = {x: xSasaran, mula: performance.now(), masa: 820, kuat: .17};
+        anim.letups.push({x: xSasaran, warna: "#facc15", mula: performance.now()});
+      } else if (tahap === 2) {
+        anim.zoom = {x: xSasaran, mula: performance.now(), masa: 560, kuat: .09};
+      }
       semburHabuk(xSasaran, tahap + 1);
       if (tahap >= 2) anim.flash = {warna: l.is_crit ? "#facc15" : "#ffffff",
         mula: performance.now(), kuat: l.is_crit ? .34 : .2};
@@ -1198,7 +1282,7 @@ async function animasiLog(l) {
       else if (tahap === 2) floater("PADU!", xSasaran, 136, "#fb923c", 30);
       floater("-" + l.damage, xSasaran, 190,
         l.is_crit ? "#facc15" : tahap === 2 ? "#fdba74" : "#fff", [32, 38, 46, 56][tahap]);
-      await tunggu([35, 70, 115, 160][tahap]);
+      await tunggu([35, 70, 150, 360][tahap]);
     } else {
       anim.jejaks.push({jenis:aliran, x:xSasaran + (sasaran === "e" ? -30 : 30), y:292,
         arah:arah, warna:penyerang === "p" ? warnaPemain : "#ef4444",
