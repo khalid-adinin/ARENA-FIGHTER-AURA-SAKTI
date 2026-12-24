@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARENA FIGHTER: Aura Sakti</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, sans-serif;
+    background: linear-gradient(180deg, #0f172a, #1e1b4b);
+    color: #f8fafc; min-height: 100vh; padding: 16px;
+  }
+  .wrap { max-width: 560px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 30px; letter-spacing: 1px; margin-top: 18px; }
+  h1 span { color: #facc15; }
+  .tagline { text-align: center; color: #cbd5e1; font-size: 13px; margin: 6px 0 20px; }
+  .card {
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 16px; padding: 18px; margin-bottom: 14px;
+  }
+  label { display: block; font-size: 13px; color: #cbd5e1; margin: 12px 0 5px; }
+  input {
+    width: 100%; padding: 13px; border-radius: 10px; border: 1px solid #475569;
+    background: #0f172a; color: #fff; font-size: 16px;
+  }
+  button {
+    width: 100%; padding: 14px; border: 0; border-radius: 12px; margin-top: 14px;
+    background: linear-gradient(90deg, #dc2626, #f97316); color: #fff;
+    font-size: 16px; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: .5; }
+  button.second { background: #334155; }
+  .msg { text-align: center; font-size: 14px; margin-top: 12px; min-height: 20px; }
+  .err { color: #fca5a5; } .ok { color: #86efac; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .aliran {
+    flex: 1 1 45%; border: 2px solid rgba(255,255,255,.18); border-radius: 14px;
+    padding: 14px 10px; text-align: center; cursor: pointer; background: rgba(0,0,0,.25);
+  }
+  .aliran .dot {
+    width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 8px;
+    box-shadow: 0 0 18px currentColor;
+  }
+  .aliran b { display: block; font-size: 15px; }
+  .aliran small { color: #cbd5e1; font-size: 11px; display: block; margin-top: 3px; }
+  .aliran.pilih { border-color: #facc15; background: rgba(250,204,21,.12); }
+  .stat { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .stat div {
+    flex: 1 1 30%; background: rgba(0,0,0,.3); border-radius: 10px;
+    padding: 10px; text-align: center; font-size: 12px; color: #cbd5e1;
+  }
+  .stat b { display: block; font-size: 17px; color: #fff; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ARENA <span>FIGHTER</span></h1>
+  <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
+
+  <!-- SKRIN LOG MASUK / DAFTAR -->
+  <div id="skrinAuth" class="card hidden">
+    <label>Email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="nama@email.com">
+    <label>Kata Laluan</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="Minimum 6 aksara">
+    <button id="btnLogin">LOG MASUK</button>
+    <button id="btnRegister" class="second">DAFTAR AKAUN BARU</button>
+    <p id="msgAuth" class="msg"></p>
+  </div>
+
+  <!-- SKRIN CIPTA WATAK -->
+  <div id="skrinCipta" class="card hidden">
+    <h3 style="text-align:center">Cipta Fighter Kau</h3>
+    <label>Username</label>
+    <input id="username" maxlength="20" placeholder="3 hingga 20 aksara">
+    <label>Nama Watak</label>
+    <input id="charName" maxlength="20" placeholder="Nama yang pemain lain nampak">
+    <label>Pilih Aliran</label>
+    <div id="senaraiAliran" class="grid"></div>
+    <button id="btnCipta">MULAKAN PERJALANAN</button>
+    <p id="msgCipta" class="msg"></p>
+  </div>
+
+  <!-- SKRIN UTAMA ASAS -->
+  <div id="skrinUtama" class="card hidden">
+    <h3 id="namaWatak" style="text-align:center;font-size:22px"></h3>
+    <p id="infoAliran" style="text-align:center;color:#cbd5e1;font-size:13px;margin-top:4px"></p>
+    <div class="stat">
+      <div><b id="stLevel">1</b>Level</div>
+      <div><b id="stRank">Pelatih</b>Pangkat</div>
+      <div><b id="stGold">0</b>Emas</div>
+      <div><b id="stEnergy">0</b>Tenaga Misi</div>
+      <div><b id="stWin">0</b>Menang</div>
+      <div><b id="stLose">0</b>Kalah</div>
+    </div>
+    <p class="msg ok">Watak kau dah hidup di Kota Gelanggang.</p>
+    <button id="btnLogout" class="second">LOG KELUAR</button>
+  </div>
+
+  <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
+</div>
+
+<script>
+// ===== TUKAR 2 BARIS INI SAHAJA =====
+const SUPABASE_URL = "https://ibjzlppuhkmxxtbeyigc.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_2xDbdu8AbNB1MaFU2rCYuA_8QqIqTcA";
+// ====================================
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+let aliranDipilih = null;
+
+function tunjuk(id) {
+  ["skrinAuth","skrinCipta","skrinUtama"].forEach(s =>
+    $(s).classList.toggle("hidden", s !== id));
+  $("msgLoad").textContent = "";
+}
+function mesej(id, teks, ok) {
+  $(id).textContent = teks;
+  $(id).className = "msg " + (ok ? "ok" : "err");
+}
+
+async function muatAliran() {
+  const { data, error } = await db.from("martial_arts")
+    .select("*").eq("is_open", true).order("sort_order");
+  if (error) { mesej("msgCipta", error.message); return; }
+  $("senaraiAliran").innerHTML = data.map(a => `
+    <div class="aliran" data-id="${a.id}" style="color:${a.aura_color}">
+      <div class="dot" style="background:${a.aura_color}"></div>
+      <b style="color:#fff">${a.name}</b>
+      <small>Guru ${a.guru_name}</small>
+      <small>${a.strength}</small>
+    </div>`).join("");
+  document.querySelectorAll(".aliran").forEach(el => {
+    el.onclick = () => {
+      document.querySelectorAll(".aliran").forEach(x => x.classList.remove("pilih"));
+      el.classList.add("pilih");
+      aliranDipilih = el.dataset.id;
+    };
+  });
+}
+
+async function semakWatak() {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) { tunjuk("skrinAuth"); return; }
+
+  const { data: watak } = await db.from("characters")
+    .select("*, martial_arts(name, guru_name, aura_color)")
+    .eq("user_id", session.user.id).maybeSingle();
+
+  if (!watak) {
+    tunjuk("skrinCipta");
+    await muatAliran();
+    return;
+  }
+  $("namaWatak").textContent = watak.name;
+  $("infoAliran").textContent =
+    watak.martial_arts.name + " · Guru " + watak.martial_arts.guru_name;
+  $("stLevel").textContent = watak.level;
+  $("stRank").textContent = watak.rank;
+  $("stGold").textContent = watak.gold;
+  $("stEnergy").textContent = watak.mission_energy + "/" + watak.max_mission_energy;
+  $("stWin").textContent = watak.wins;
+  $("stLose").textContent = watak.losses;
+  tunjuk("skrinUtama");
+}
+
+$("btnLogin").onclick = async () => {
+  mesej("msgAuth", "Sedang log masuk...", true);
+  const { error } = await db.auth.signInWithPassword({
+    email: $("email").value.trim(), password: $("password").value
+  });
+  if (error) return mesej("msgAuth", error.message);
+  semakWatak();
+};
+
+$("btnRegister").onclick = async () => {
+  mesej("msgAuth", "Sedang daftar...", true);
+  const { data, error } = await db.auth.signUp({
+    email: $("email").value.trim(), password: $("password").value
+  });
+  if (error) return mesej("msgAuth", error.message);
+  if (!data.session)
+    return mesej("msgAuth", "Daftar berjaya. Semak email untuk sahkan akaun, lepas tu log masuk.", true);
+  semakWatak();
+};
+
+$("btnCipta").onclick = async () => {
+  if (!aliranDipilih) return mesej("msgCipta", "Pilih aliran dulu.");
+  $("btnCipta").disabled = true;
+  mesej("msgCipta", "Aura sedang bangkit...", true);
+  const { error } = await db.rpc("create_character", {
+    p_username: $("username").value.trim(),
+    p_character_name: $("charName").value.trim(),
+    p_martial_art_id: aliranDipilih
+  });
+  $("btnCipta").disabled = false;
+  if (error) return mesej("msgCipta", error.message);
+  semakWatak();
+};
+
+$("btnLogout").onclick = async () => {
+  await db.auth.signOut();
+  tunjuk("skrinAuth");
+};
+
+semakWatak();
+</script>
+</body>
+</html>
