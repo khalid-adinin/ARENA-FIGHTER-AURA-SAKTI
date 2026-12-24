@@ -113,7 +113,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 16</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 17</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -221,7 +221,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 16</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 17</p>
 </div>
 
 <script>
@@ -270,6 +270,7 @@ let bunyiOn = localStorage.getItem("arena_bunyi") !== "0";
 let autoOn = localStorage.getItem("arena_auto") === "1";
 let autoBerjalan = false;
 let serangBerjalan = false;
+let modAuraAktif = false;
 let audioCtx = null;
 function paparKawalan() {
   $("btnAuto").textContent = autoOn ? "🤖 AUTO HIDUP" : "🤖 AUTO MATI";
@@ -594,8 +595,11 @@ async function muatMisi() {
       const e = petaMusuh[m.enemy_id] || {};
       const kunci = watakSemasa.level < m.required_level;
       const tenagaKurang = watakSemasa.mission_energy < m.energy_cost;
-      return '<div class="misi"><b>' + esc(m.name) + (e.is_boss ? ' 👑 BOSS' : '') + '</b>' +
+      const ujian = e.is_boss && watakSemasa.rank_title === 'Pelatih';
+      return '<div class="misi"><b>' + esc(m.name) + (e.is_boss ? ' 👑 BOSS' : '') +
+        (ujian ? ' 🏅 UJIAN PANGKAT' : '') + '</b>' +
         '<small>' + esc(m.description) + '</small>' +
+        (ujian ? '<small style="color:#facc15">Menang untuk naik pangkat Anak Gelanggang dan dapat 3 Batu Aura. Mod Aura akan bangkit bila terdesak.</small>' : '') +
         '<small>Musuh: <b style="color:#fff">' + esc(e.name || '-') + '</b> · Level ' + (e.level || '-') +
         ' · HP ' + (e.max_hp || '-') + '</small>' +
         '<small>Ganjaran: +' + m.exp_reward + ' EXP · +' + m.gold_reward + ' Emas · Tenaga ' + m.energy_cost + '</small>' +
@@ -666,7 +670,9 @@ async function paparLawan(logAwal) {
   $("infoPemain").textContent = "Level " + watakSemasa.level + " · " + (namaAliranMap[watakSemasa.martial_art_id] || "");
   warnaPemain = warnaAliran[watakSemasa.martial_art_id] || "#facc15";
   paparHp = { p: b.player_hp, e: b.enemy_hp };
+  modAuraAktif = (logAwal || []).some(l => l.action_name === "Mod Aura");
   resetAnimasi();
+  if (modAuraAktif) anim.p.aura = 1;
   if (b.is_boss) anim.e.aura = .55;
   paparKawalan();
   $("namaMusuh").textContent = b.enemy_name;
@@ -1346,7 +1352,8 @@ async function animasiLog(l) {
     });
     A.y = 0; A.putar = 0;
     semburHabuk(penyerang === "p" ? 260 : 540, 1);
-    A.aura = penyerang === "p" ? .35 : (battleSemasa && battleSemasa.is_boss ? .55 : .18);
+    A.aura = penyerang === "p" ? (modAuraAktif ? 1 : .35)
+      : (battleSemasa && battleSemasa.is_boss ? .55 : .18);
     return;
   }
   if (l.actor === "sistem") {
@@ -1363,6 +1370,22 @@ async function animasiLog(l) {
       await tween(550, t => { anim.p.ko = t; });
       floater("KALAH",400,150,"#f87171",48);
       await tunggu(650);
+    } else if (l.action_name === "Mod Aura") {
+      modAuraAktif = true;
+      anim.p.aura = 1;
+      anim.letups.push({x: 260, warna: warnaPemain, mula: performance.now()});
+      anim.letups.push({x: 260, warna: "#ffffff", mula: performance.now() + 140});
+      anim.gegar = {mula: performance.now(), kuat: 7};
+      bunyi("tenaga", 1);
+      floater("MOD AURA BANGKIT!", 400, 140, warnaPemain, 40);
+      paparHp = { p: l.player_hp_after, e: l.enemy_hp_after };
+      kemasBarSaja();
+      await tunggu(950);
+    } else if (l.action_name === "Naik Pangkat") {
+      anim.p.aura = 1;
+      bunyi("menang");
+      floater("🏅 ANAK GELANGGANG", 400, 205, "#facc15", 34);
+      await tunggu(900);
     } else if (l.effect_applied || /hilang imbangan|Rusuk/.test(l.log_text || "")) {
       floater("KESAN AKTIF!",540,190,"#c084fc",27);
       await tunggu(500);
@@ -1393,6 +1416,7 @@ async function serang(techniqueId, dariAuto) {
       body: { p_battle_id: battleSemasa.battle_id, p_technique_id: techniqueId }
     });
     battleSemasa = Object.assign({}, battleSemasa, hasil);
+    if (hasil.rank_title) watakSemasa.rank_title = hasil.rank_title;
     mesej("msgLawan", "", true);
     for (const l of (hasil.logs || [])) {
       await animasiLog(l);
