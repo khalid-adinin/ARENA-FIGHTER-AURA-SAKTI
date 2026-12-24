@@ -112,7 +112,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 12</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 13</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -220,7 +220,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 12</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 13</p>
 </div>
 
 <script>
@@ -700,7 +700,7 @@ function resetAnimasi() {
   anim = {
     p: {x:0,y:0,putar:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.35,side:0},
     e: {x:0,y:0,putar:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.18,side:0},
-    floaters: [], effects: [], jejaks: [], shake: 0, flash: null
+    floaters: [], effects: [], jejaks: [], habuks: [], shake: 0, flash: null, sorak: 0
   };
 }
 resetAnimasi();
@@ -742,15 +742,22 @@ function lukisGelanggang(now) {
     anim.shake *= .82;
   }
   lukisLatar(ctx, now);
-  const bobP = Math.sin(now/280) * 4;
-  const bobE = Math.sin(now/300 + 2) * 4;
-  lukisSpriteFighter(ctx, 260 + anim.p.x, 425 + bobP + (anim.p.y || 0), 1, warnaPemain, anim.p,
+  const idleP = idleAliran(watakSemasa.martial_art_id, now);
+  const idleE = idleAliran("musuh", now + 700);
+  const bebasP = anim.p.punch < .1 && anim.p.hurt < .1 && anim.p.ko < .05;
+  const bebasE = anim.e.punch < .1 && anim.e.hurt < .1 && anim.e.ko < .05;
+  anim.p.idleLean = bebasP ? idleP.lean : 0;
+  anim.e.idleLean = bebasE ? idleE.lean : 0;
+  lukisHabuk(ctx, now);
+  lukisSpriteFighter(ctx, 260 + anim.p.x + (bebasP ? idleP.x : 0),
+    425 + (bebasP ? idleP.y : 0) + (anim.p.y || 0), 1, warnaPemain, anim.p,
     watakSemasa.martial_art_id, now, 1, 0);
   const namaMusuh = (battleSemasa && battleSemasa.enemy_name) || "";
   let hashMusuh = 0;
   for (let i = 0; i < namaMusuh.length; i++) hashMusuh = (hashMusuh * 31 + namaMusuh.charCodeAt(i)) % 360;
   const boss = !!(battleSemasa && battleSemasa.is_boss);
-  lukisSpriteFighter(ctx, 540 + anim.e.x, 425 + bobE + (anim.e.y || 0), -1, "#ef4444", anim.e,
+  lukisSpriteFighter(ctx, 540 + anim.e.x + (bebasE ? idleE.x : 0),
+    425 + (bebasE ? idleE.y : 0) + (anim.e.y || 0), -1, "#ef4444", anim.e,
     "musuh", now, boss ? 1.18 : 1, boss ? 0 : hashMusuh % 4);
   lukisKesan(ctx, now);
   lukisJejak(ctx, now);
@@ -781,37 +788,82 @@ function lukisGelanggang(now) {
   });
   ctx.restore();
 }
+function idleAliran(id, now) {
+  const t = now / 1000;
+  if (id === "silat") return {x: Math.sin(t * 1.7) * 7, y: 5 + Math.sin(t * 3.4) * 3, lean: Math.sin(t * 1.7) * .045};
+  if (id === "taekwondo") return {x: 0, y: -Math.abs(Math.sin(t * 5.2)) * 11, lean: Math.sin(t * 5.2) * .02};
+  if (id === "karate") return {x: 0, y: Math.sin(t * 1.5) * 1.6, lean: .012};
+  if (id === "muay_thai") return {x: Math.sin(t * 2.6) * 8, y: Math.abs(Math.sin(t * 2.6)) * -5, lean: Math.sin(t * 2.6) * .05};
+  if (id === "aikido") return {x: Math.sin(t * 1.25) * 6, y: Math.cos(t * 1.25) * 4, lean: Math.sin(t * 1.25) * .035};
+  if (id === "wing_chun") return {x: Math.sin(t * 7) * 1.8, y: Math.abs(Math.sin(t * 7)) * -3.5, lean: .035};
+  if (id === "shaolin") return {x: 0, y: 3 + Math.sin(t * 1.15) * 3.4, lean: Math.sin(t * 1.15) * .014};
+  if (id === "mma") return {x: Math.sin(t * 3.6) * 6, y: -Math.abs(Math.sin(t * 4.4)) * 8, lean: Math.sin(t * 3.6) * .04};
+  return {x: Math.sin(t * 2.2) * 5, y: Math.sin(t * 3.1) * 4, lean: Math.sin(t * 2.2) * .035};
+}
+function semburHabuk(x, kuat) {
+  for (let i = 0; i < 7 + kuat * 5; i++) {
+    anim.habuks.push({
+      x: x + (Math.random() - .5) * 70, y: 430 + Math.random() * 8,
+      vx: (Math.random() - .5) * (36 + kuat * 30), r: 7 + Math.random() * (10 + kuat * 7),
+      mula: performance.now() + Math.random() * 90
+    });
+  }
+}
+function lukisHabuk(ctx, now) {
+  anim.habuks = anim.habuks.filter(h => now - h.mula < 620);
+  anim.habuks.forEach(h => {
+    const t = Math.max(0, (now - h.mula) / 620);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) * .3;
+    ctx.fillStyle = "#cbd5e1";
+    ctx.beginPath();
+    ctx.ellipse(h.x + h.vx * t, h.y - t * 22, h.r * (1 + t * 1.7), h.r * .42 * (1 + t), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
 function lukisLatar(ctx, now) {
+  const lvMusuh = (battleSemasa && battleSemasa.enemy_level) || 1;
+  const boss = !!(battleSemasa && battleSemasa.is_boss);
+  const tema = boss ? {atas:"#1a0505", tengah:"#450a0a", bawah:"#12060a", sepanduk:"rgba(153,27,27,.96)",
+      teks:"GELANGGANG BOSS", lampu:"rgba(248,113,113,", lantai1:"#57534e", lantai2:"#1c1917", tali:"rgba(248,113,113,.85)"}
+    : lvMusuh >= 6 ? {atas:"#020617", tengah:"#172554", bawah:"#020617", sepanduk:"rgba(30,58,138,.95)",
+      teks:"ARENA MALAM", lampu:"rgba(147,197,253,", lantai1:"#475569", lantai2:"#111827", tali:"rgba(96,165,250,.8)"}
+    : lvMusuh >= 3 ? {atas:"#172554", tengah:"#3b0764", bawah:"#111827", sepanduk:"rgba(109,40,217,.94)",
+      teks:"DEWAN LATIHAN", lampu:"rgba(216,180,254,", lantai1:"#52627a", lantai2:"#1e293b", tali:"rgba(192,132,252,.8)"}
+    : {atas:"#7c2d12", tengah:"#9a3412", bawah:"#1c1917", sepanduk:"rgba(220,38,38,.92)",
+      teks:"KAMPUNG LATIHAN", lampu:"rgba(253,224,71,", lantai1:"#78716c", lantai2:"#292524", tali:"rgba(251,191,36,.8)"};
   const g = ctx.createLinearGradient(0,0,0,500);
-  g.addColorStop(0,"#111827"); g.addColorStop(.55,"#1e1b4b"); g.addColorStop(1,"#0f172a");
+  g.addColorStop(0,tema.atas); g.addColorStop(.55,tema.tengah); g.addColorStop(1,tema.bawah);
   ctx.fillStyle = g; ctx.fillRect(-20,-20,840,540);
   // Penonton
   for (let r=0;r<4;r++) for (let i=0;i<42;i++) {
     const x = 18 + i*19 + ((r%2)*8);
-    const y = 58 + r*27 + Math.sin(now/420 + i)*2;
+    const sorak = Math.max(0, 1 - (now - (anim.sorak || 0)) / 950);
+    const y = 58 + r*27 + Math.sin(now/(420 - sorak * 260) + i) * (2 + sorak * 8);
     ctx.fillStyle = ["#334155","#475569","#7c2d12","#155e75","#713f12"][(i+r*2)%5];
     ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2); ctx.fill();
   }
   // Sepanduk
-  ctx.fillStyle = "rgba(220,38,38,.92)";
+  ctx.fillStyle = tema.sepanduk;
   ctx.fillRect(245,18,310,42);
   ctx.fillStyle = "#fff"; ctx.font = "900 25px system-ui, sans-serif"; ctx.textAlign = "center";
-  ctx.fillText("KOTA GELANGGANG",400,47);
+  ctx.fillText(tema.teks,400,47);
   // Lampu sorot
   [[130,0,300,430],[670,0,500,430],[400,0,400,430]].forEach(s => {
     const lg = ctx.createLinearGradient(s[0],0,s[2],430);
-    lg.addColorStop(0,"rgba(253,224,71,.28)"); lg.addColorStop(1,"rgba(253,224,71,0)");
+    lg.addColorStop(0,tema.lampu + ".28)"); lg.addColorStop(1,tema.lampu + "0)");
     ctx.fillStyle = lg;
     ctx.beginPath(); ctx.moveTo(s[0]-18,0); ctx.lineTo(s[0]+18,0);
     ctx.lineTo(s[2]+115,430); ctx.lineTo(s[2]-115,430); ctx.closePath(); ctx.fill();
   });
   // Tali gelanggang belakang
-  ctx.strokeStyle = "rgba(248,113,113,.8)"; ctx.lineWidth = 5;
+  ctx.strokeStyle = tema.tali; ctx.lineWidth = 5;
   [252,288,324].forEach(y => { ctx.beginPath(); ctx.moveTo(62,y); ctx.lineTo(738,y); ctx.stroke(); });
   ctx.fillStyle = "#991b1b"; ctx.fillRect(52,232,16,190); ctx.fillRect(732,232,16,190);
   // Lantai gelanggang
   const fg = ctx.createLinearGradient(0,385,0,500);
-  fg.addColorStop(0,"#475569"); fg.addColorStop(1,"#1e293b");
+  fg.addColorStop(0,tema.lantai1); fg.addColorStop(1,tema.lantai2);
   ctx.fillStyle = fg;
   ctx.beginPath(); ctx.moveTo(55,390); ctx.lineTo(745,390); ctx.lineTo(795,482); ctx.lineTo(5,482); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = "rgba(250,204,21,.55)"; ctx.lineWidth = 4;
@@ -827,8 +879,12 @@ function lukisSpriteFighter(ctx, x, y, arah, warna, st, id, now, skala, hue) {
     return;
   }
   ctx.save();
-  ctx.fillStyle = "rgba(0,0,0,.42)";
-  ctx.beginPath(); ctx.ellipse(x,432,68 * (skala || 1),14,0,0,Math.PI*2); ctx.fill();
+  const tinggi = Math.max(0, -(st.y || 0));
+  const nisbahBayang = Math.max(.45, 1 - tinggi / 190);
+  ctx.fillStyle = "rgba(0,0,0," + (.42 * nisbahBayang).toFixed(3) + ")";
+  ctx.beginPath();
+  ctx.ellipse(x,432,68 * (skala || 1) * nisbahBayang,14 * nisbahBayang,0,0,Math.PI*2);
+  ctx.fill();
   ctx.translate(x,y);
   // Api aura di belakang watak
   if (st.aura > .03) {
@@ -849,7 +905,7 @@ function lukisSpriteFighter(ctx, x, y, arah, warna, st, id, now, skala, hue) {
     ctx.restore();
   }
   ctx.scale(arah * (skala || 1), skala || 1);
-  ctx.rotate(st.lean + (st.putar || 0) - st.ko * 1.25);
+  ctx.rotate(st.lean + (st.idleLean || 0) + (st.putar || 0) - st.ko * 1.25);
   ctx.translate(0, st.ko * 20);
   const pose = (st.hurt > .22 || st.ko > .04) ? 2 : (st.punch > .22 ? 1 : 0);
   const yPose = pose === 1 ? (st.side ? -6 : 5) : 0;
@@ -962,7 +1018,7 @@ function lukisFighter(ctx, x, y, arah, warna, st, kulit, rambut, uniform) {
   ctx.beginPath(); ctx.ellipse(x,432,62,13,0,0,Math.PI*2); ctx.fill();
   ctx.translate(x,y);
   ctx.scale(arah,1);
-  ctx.rotate(st.lean + (st.putar || 0) - st.ko * 1.25);
+  ctx.rotate(st.lean + (st.idleLean || 0) + (st.putar || 0) - st.ko * 1.25);
   ctx.translate(0, st.ko * 18);
   // Aura
   if (st.aura > .03) {
@@ -1108,6 +1164,7 @@ async function animasiLog(l) {
       }
     });
     const xPenyerang = A.x, yPenyerang = A.y || 0, putarPenyerang = A.putar || 0;
+    semburHabuk((penyerang === "p" ? 260 : 540) + xPenyerang * .45, asas ? 1 : 2);
     if (l.damage > 0) {
       const maxHpSasaran = sasaran === "e" ? battleSemasa.enemy_max_hp : battleSemasa.player_max_hp;
       const peratus = maxHpSasaran ? l.damage / maxHpSasaran : 0;
@@ -1119,6 +1176,8 @@ async function animasiLog(l) {
       D.x = arah * [20, 34, 52, 68][tahap];
       D.lean = -[.05, .09, .15, .2][tahap];
       anim.shake = [8, 13, 20, 28][tahap];
+      if (tahap >= 2) anim.sorak = performance.now();
+      semburHabuk(xSasaran, tahap + 1);
       if (tahap >= 2) anim.flash = {warna: l.is_crit ? "#facc15" : "#ffffff",
         mula: performance.now(), kuat: l.is_crit ? .34 : .2};
       const percik = [];
@@ -1156,11 +1215,14 @@ async function animasiLog(l) {
       D.x = xD * (1-t); D.hurt = 1-t; D.dodge = 1-t; D.lean = leanD * (1-t);
     });
     A.y = 0; A.putar = 0;
+    semburHabuk(penyerang === "p" ? 260 : 540, 1);
     A.aura = penyerang === "p" ? .35 : (battleSemasa && battleSemasa.is_boss ? .55 : .18);
     return;
   }
   if (l.actor === "sistem") {
     if (l.action_name === "Menang") {
+      anim.sorak = performance.now();
+      semburHabuk(540, 3);
       bunyi("menang");
       await tween(550, t => { anim.e.ko = t; });
       anim.p.aura = 1;
