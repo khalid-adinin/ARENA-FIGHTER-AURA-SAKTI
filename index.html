@@ -112,7 +112,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 9</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 10</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -164,6 +164,7 @@
     <div id="panelMisi" class="panelKota">
       <h3 style="margin-top:16px">Kampung Latihan</h3>
       <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Pilih misi. Tenaga Misi ditolak bila perlawanan bermula.</p>
+      <p id="teksTenaga" style="color:#facc15;font-size:12px;margin-top:4px"></p>
       <div id="senaraiMisi"><p class="msg">Memuatkan misi...</p></div>
       <p id="msgMisi" class="msg"></p>
     </div>
@@ -219,7 +220,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 9</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 10</p>
 </div>
 
 <script>
@@ -377,6 +378,49 @@ function muatAliran() {
     };
   });
 }
+let saatTenagaSeterusnya = 0;
+let timerTenaga = null;
+function paparTenaga() {
+  const el = $("teksTenaga");
+  if (!el || !watakSemasa) return;
+  if (watakSemasa.mission_energy >= 50) {
+    el.textContent = "⚡ Tenaga Misi penuh 50/50.";
+  } else if (saatTenagaSeterusnya > 0) {
+    const m = Math.floor(saatTenagaSeterusnya / 60);
+    const d = String(saatTenagaSeterusnya % 60).padStart(2, "0");
+    el.textContent = "⏳ Tenaga pulih +1 setiap 2 minit. Seterusnya dalam " + m + ":" + d + ".";
+  } else {
+    el.textContent = "⏳ Tenaga pulih +1 setiap 2 minit.";
+  }
+}
+async function segarTenaga() {
+  try {
+    const hasil = await panggil("/rest/v1/rpc/refresh_mission_energy", {
+      method: "POST", body: {}
+    });
+    if (hasil && typeof hasil.mission_energy === "number") {
+      watakSemasa.mission_energy = hasil.mission_energy;
+      $("stEnergy").textContent = hasil.mission_energy + "/50";
+      saatTenagaSeterusnya = hasil.saat_ke_tenaga_seterusnya || 0;
+    }
+  } catch(e) {
+    const el = $("teksTenaga");
+    if (el) el.textContent = "⚠️ Tenaga pulih belum aktif. Run SQL Versi 10 dulu.";
+    return;
+  }
+  paparTenaga();
+  if (timerTenaga) clearInterval(timerTenaga);
+  if (watakSemasa.mission_energy < 50 && saatTenagaSeterusnya > 0) {
+    timerTenaga = setInterval(async () => {
+      saatTenagaSeterusnya--;
+      if (saatTenagaSeterusnya <= 0) {
+        clearInterval(timerTenaga); timerTenaga = null;
+        await segarTenaga();
+        muatMisi();
+      } else paparTenaga();
+    }, 1000);
+  }
+}
 async function semakWatak() {
   if (!sesi || !sesi.user) { tunjuk("skrinAuth"); return; }
   try {
@@ -396,6 +440,7 @@ async function semakWatak() {
     $("stEnergy").textContent = watak.mission_energy + "/50";
     $("stWin").textContent = watak.aura_stone;
     $("stLose").textContent = watak.training_points;
+    await segarTenaga();
     await syncTeknik();
     paparKemajuan();
     if (await semakBattleAktif()) return;
@@ -503,6 +548,7 @@ async function mulaMisi(missionId) {
   document.querySelectorAll("#senaraiMisi button").forEach(x => x.disabled = true);
   mesej("msgMisi", "Masuk gelanggang...", true);
   try {
+    await segarTenaga();
     const b = await panggil("/rest/v1/rpc/start_mission", {
       method: "POST", body: { p_mission_id: missionId }
     });
@@ -510,6 +556,7 @@ async function mulaMisi(missionId) {
     if (petaMisiSemasa[missionId]) battleSemasa.is_boss = petaMisiSemasa[missionId].is_boss;
     watakSemasa.mission_energy = b.mission_energy;
     $("stEnergy").textContent = b.mission_energy + "/50";
+    segarTenaga();
     await paparLawan([]);
   } catch(e) { mesej("msgMisi", e.message); muatMisi(); }
 }
