@@ -113,15 +113,15 @@
       <div><b id="stRank">Pelatih</b>Pangkat</div>
       <div><b id="stGold">0</b>Emas</div>
       <div><b id="stEnergy">0</b>Tenaga Misi</div>
-      <div><b id="stWin">0</b>Menang</div>
-      <div><b id="stLose">0</b>Kalah</div>
+      <div><b id="stWin">0</b>Batu Aura</div>
+      <div><b id="stLose">0</b>Mata Latihan</div>
     </div>
     <p class="msg ok">Watak kau dah hidup di Kota Gelanggang.</p>
     <button id="btnLogout" class="second">LOG KELUAR</button>
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 3</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 4</p>
 </div>
 
 <script>
@@ -206,14 +206,14 @@ async function semakWatak() {
     const watak = senarai && senarai[0];
     if (!watak) { tunjuk("skrinCipta"); muatAliran(); return; }
     const namaAliran = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
-    $("namaWatak").textContent = watak.name;
+    $("namaWatak").textContent = watak.fighter_name;
     $("infoAliran").textContent = "Aliran " + (namaAliran[watak.martial_art_id] || watak.martial_art_id);
     $("stLevel").textContent = watak.level;
-    $("stRank").textContent = watak.rank;
+    $("stRank").textContent = watak.rank_title;
     $("stGold").textContent = watak.gold;
-    $("stEnergy").textContent = watak.mission_energy + "/" + watak.max_mission_energy;
-    $("stWin").textContent = watak.wins;
-    $("stLose").textContent = watak.losses;
+    $("stEnergy").textContent = watak.mission_energy + "/50";
+    $("stWin").textContent = watak.aura_stone;
+    $("stLose").textContent = watak.training_points;
     tunjuk("skrinUtama");
   } catch(e) {
     simpanSesi(null);
