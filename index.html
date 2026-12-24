@@ -112,7 +112,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 14</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 15</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -220,7 +220,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 14</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 15</p>
 </div>
 
 <script>
@@ -737,16 +737,6 @@ function lukisGelanggang(now) {
   const ctx = cv.getContext("2d");
   ctx.clearRect(0,0,800,500);
   ctx.save();
-  if (anim.zoom) {
-    const zt = (now - anim.zoom.mula) / anim.zoom.masa;
-    if (zt >= 1) anim.zoom = null;
-    else {
-      const skalaZoom = 1 + anim.zoom.kuat * Math.sin(Math.PI * zt);
-      ctx.translate(400, 310);
-      ctx.scale(skalaZoom, skalaZoom);
-      ctx.translate(-anim.zoom.x, -310);
-    }
-  }
   if (anim.shake > .3) {
     ctx.translate((Math.random()-.5)*anim.shake,(Math.random()-.5)*anim.shake);
     anim.shake *= .82;
@@ -777,33 +767,41 @@ function lukisGelanggang(now) {
     if (gt >= 1) anim.gelap = null;
     else {
       ctx.save();
-      ctx.globalAlpha = Math.sin(Math.PI * gt) * anim.gelap.kuat;
-      ctx.fillStyle = "#020617";
+      const vg = ctx.createRadialGradient(400, 285, 190, 400, 285, 470);
+      vg.addColorStop(0, "rgba(2,6,23,0)");
+      vg.addColorStop(1, "rgba(2,6,23," + (Math.sin(Math.PI * gt) * anim.gelap.kuat).toFixed(3) + ")");
+      ctx.fillStyle = vg;
       ctx.fillRect(-60, -60, 920, 620);
       ctx.restore();
     }
   }
   if (anim.banner) {
-    const bt = (now - anim.banner.mula) / 780;
+    const bt = (now - anim.banner.mula) / 900;
     if (bt >= 1) anim.banner = null;
     else {
-      const masuk = Math.min(1, bt / .18);
-      const keluar = bt > .78 ? 1 - (bt - .78) / .22 : 1;
+      const masuk = Math.min(1, bt / .16);
+      const keluar = bt > .72 ? 1 - (bt - .72) / .28 : 1;
+      const teks = anim.banner.teks.toUpperCase();
       ctx.save();
       ctx.globalAlpha = keluar;
-      ctx.translate(400, 205);
-      ctx.scale(.7 + masuk * .3, .7 + masuk * .3);
-      ctx.fillStyle = "rgba(2,6,23,.78)";
-      ctx.fillRect(-330, -34, 660, 68);
+      ctx.font = "900 21px system-ui, sans-serif";
+      const lebar = ctx.measureText(teks).width + 34;
+      const bx = anim.banner.x;
+      const by = 150 - masuk * 12;
+      ctx.translate(bx, by);
+      ctx.scale(.82 + masuk * .18, .82 + masuk * .18);
+      ctx.fillStyle = "rgba(2,6,23,.82)";
+      ctx.beginPath();
+      ctx.roundRect(-lebar / 2, -19, lebar, 38, 19);
+      ctx.fill();
+      ctx.strokeStyle = anim.banner.warna;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
       ctx.fillStyle = anim.banner.warna;
-      ctx.fillRect(-330, -34, 660, 5);
-      ctx.fillRect(-330, 29, 660, 5);
-      ctx.font = "900 38px system-ui, sans-serif";
+      ctx.beginPath(); ctx.arc(-lebar / 2 + 17, 0, 4.5, 0, Math.PI * 2); ctx.fill();
       ctx.textAlign = "center";
-      ctx.lineWidth = 7; ctx.strokeStyle = "rgba(0,0,0,.8)";
-      ctx.strokeText(anim.banner.teks.toUpperCase(), 0, 13);
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(anim.banner.teks.toUpperCase(), 0, 13);
+      ctx.fillText(teks, 7, 7);
       ctx.restore();
     }
   }
@@ -1166,7 +1164,7 @@ async function animasiLog(l) {
     const arah = penyerang === "p" ? 1 : -1;
     const xSasaran = sasaran === "p" ? 260 : 540;
     const aliran = penyerang === "p" ? watakSemasa.martial_art_id : "musuh";
-    const asas = l.action_name === "Serangan Asas";
+    const asas = /serangan (asas|musuh)/i.test(l.action_name || "");
     const profil = {
       silat:       {jarak:104, masa:215},
       taekwondo:   {jarak:98,  masa:245},
@@ -1184,15 +1182,14 @@ async function animasiLog(l) {
     if (!asas && !pukulanSambungan) {
       const warnaCas = penyerang === "p" ? warnaPemain : "#ef4444";
       A.aura = 1;
-      anim.gelap = {mula: performance.now(), masa: 760, kuat: .52};
+      anim.gelap = {mula: performance.now(), masa: 620, kuat: .62};
       anim.banner = {teks: (l.action_name || "JURUS").replace(/ pukulan 1$/i, ""),
-        warna: warnaCas, mula: performance.now()};
-      anim.zoom = {x: penyerang === "p" ? 330 : 470, mula: performance.now(), masa: 760, kuat: .1};
+        warna: warnaCas, x: penyerang === "p" ? 260 : 540, mula: performance.now()};
       anim.letups.push({x: penyerang === "p" ? 260 : 540, warna: warnaCas, mula: performance.now()});
       semburHabuk(penyerang === "p" ? 260 : 540, 2);
       bunyi("tenaga", .8);
       if (navigator.vibrate) navigator.vibrate(18);
-      await tunggu(430);
+      await tunggu(230);
     }
     A.aura = 1;
     await tween(masaGerak, t => {
@@ -1256,10 +1253,8 @@ async function animasiLog(l) {
       anim.shake = [8, 13, 20, 28][tahap];
       if (tahap >= 2) anim.sorak = performance.now();
       if (l.is_crit) {
-        anim.zoom = {x: xSasaran, mula: performance.now(), masa: 820, kuat: .17};
         anim.letups.push({x: xSasaran, warna: "#facc15", mula: performance.now()});
-      } else if (tahap === 2) {
-        anim.zoom = {x: xSasaran, mula: performance.now(), masa: 560, kuat: .09};
+        anim.letups.push({x: xSasaran, warna: "#ffffff", mula: performance.now() + 110});
       }
       semburHabuk(xSasaran, tahap + 1);
       if (tahap >= 2) anim.flash = {warna: l.is_crit ? "#facc15" : "#ffffff",
@@ -1282,7 +1277,7 @@ async function animasiLog(l) {
       else if (tahap === 2) floater("PADU!", xSasaran, 136, "#fb923c", 30);
       floater("-" + l.damage, xSasaran, 190,
         l.is_crit ? "#facc15" : tahap === 2 ? "#fdba74" : "#fff", [32, 38, 46, 56][tahap]);
-      await tunggu([35, 70, 150, 360][tahap]);
+      await tunggu([35, 70, 130, 300][tahap]);
     } else {
       anim.jejaks.push({jenis:aliran, x:xSasaran + (sasaran === "e" ? -30 : 30), y:292,
         arah:arah, warna:penyerang === "p" ? warnaPemain : "#ef4444",
