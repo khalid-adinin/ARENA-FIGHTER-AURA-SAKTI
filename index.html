@@ -104,7 +104,8 @@
     border-color:#facc15; }
   .panelKota { margin-top:6px; }
   .kawalan { display:flex; gap:8px; margin-top:12px; }
-  .kawalan button { flex:1; margin:0; padding:10px 4px; font-size:13px; background:#334155; }
+  .kawalan button { flex:1; margin:0; padding:10px 4px; font-size:12px; background:#334155; }
+  .kawalan button.aktif { background:#15803d; box-shadow:0 0 0 2px rgba(74,222,128,.55), 0 0 16px rgba(34,197,94,.45); }
   .hidden { display: none; }
 </style>
 </head>
@@ -112,7 +113,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 15</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 16</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -212,7 +213,7 @@
       </div>
     </div>
     <canvas id="gelanggang" width="800" height="500"></canvas>
-    <div class="kawalan"><button id="btnLaju" onclick="tukarLaju()"></button><button id="btnBunyi" onclick="tukarBunyi()"></button></div>
+    <div class="kawalan"><button id="btnAuto" onclick="tukarAuto()"></button><button id="btnLaju" onclick="tukarLaju()"></button><button id="btnBunyi" onclick="tukarBunyi()"></button></div>
     <div id="senaraiTeknik" class="teknik"></div>
     <p id="msgLawan" class="msg"></p>
     <div id="logLawan"></div>
@@ -220,7 +221,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 15</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 16</p>
 </div>
 
 <script>
@@ -266,10 +267,59 @@ function bukaTab(nama) {
 }
 let kelajuan = localStorage.getItem("arena_laju") === "2" ? 2 : 1;
 let bunyiOn = localStorage.getItem("arena_bunyi") !== "0";
+let autoOn = localStorage.getItem("arena_auto") === "1";
+let autoBerjalan = false;
+let serangBerjalan = false;
 let audioCtx = null;
 function paparKawalan() {
+  $("btnAuto").textContent = autoOn ? "🤖 AUTO HIDUP" : "🤖 AUTO MATI";
+  $("btnAuto").classList.toggle("aktif", autoOn);
   $("btnLaju").textContent = kelajuan === 2 ? "⏩ KELAJUAN ×2" : "▶️ KELAJUAN ×1";
   $("btnBunyi").textContent = bunyiOn ? "🔊 BUNYI HIDUP" : "🔇 BUNYI MATI";
+}
+function tukarAuto() {
+  autoOn = !autoOn;
+  localStorage.setItem("arena_auto", autoOn ? "1" : "0");
+  paparKawalan();
+  if (autoOn) {
+    mesej("msgLawan", "🤖 Auto Lawan hidup. Duduk dan tonton.", true);
+    jadualAuto();
+  } else {
+    mesej("msgLawan", "Auto Lawan mati. Kawalan di tangan kau.", true);
+  }
+}
+function pilihAuto() {
+  const b = battleSemasa;
+  if (!b || b.status === "selesai") return null;
+  if (b.enemy_hp <= 22) return "serangan_asas";
+  const boleh = teknikSemasa.filter(t =>
+    !((b.cooldowns && b.cooldowns[t.id]) || 0) && b.player_energy >= t.energy_cost);
+  if (boleh.length) {
+    boleh.sort((a, c) =>
+      (c.power * (c.hit_count || 1)) - (a.power * (a.hit_count || 1)));
+    return boleh[0].id;
+  }
+  const termurah = teknikSemasa.length ?
+    Math.min.apply(null, teknikSemasa.map(t => t.energy_cost)) : 999;
+  if (b.player_energy < termurah && b.player_energy <= 35) return "tarik_nafas";
+  return "serangan_asas";
+}
+async function jadualAuto() {
+  if (autoBerjalan) return;
+  autoBerjalan = true;
+  try {
+    await tunggu(650);
+    while (autoOn && battleSemasa && battleSemasa.status !== "selesai" &&
+           !$("skrinLawan").classList.contains("hidden")) {
+      if (serangBerjalan) { await tunggu(300); continue; }
+      const pilihan = pilihAuto();
+      if (!pilihan) break;
+      await serang(pilihan, true);
+      await tunggu(520);
+    }
+  } finally {
+    autoBerjalan = false;
+  }
 }
 function tukarLaju() {
   kelajuan = kelajuan === 2 ? 1 : 2;
@@ -631,6 +681,7 @@ async function paparLawan(logAwal) {
   kemasLawan();
   tunjuk("skrinLawan");
   mulaGelanggang();
+  if (autoOn && b.status !== "selesai") jadualAuto();
 }
 
 function kemasLawan() {
@@ -1326,7 +1377,14 @@ function kemasBarSaja() {
   $("hpMusuh").textContent = "HP " + paparHp.e + "/" + b.enemy_max_hp;
 }
 
-async function serang(techniqueId) {
+async function serang(techniqueId, dariAuto) {
+  if (serangBerjalan) return;
+  if (!dariAuto && autoOn) {
+    autoOn = false;
+    localStorage.setItem("arena_auto", "0");
+    paparKawalan();
+  }
+  serangBerjalan = true;
   document.querySelectorAll("#senaraiTeknik button").forEach(x => x.disabled = true);
   mesej("msgLawan", "Aura bergetar...", true);
   try {
@@ -1348,6 +1406,13 @@ async function serang(techniqueId) {
     mesej("msgLawan", e.message);
     paparHp = { p: battleSemasa.player_hp, e: battleSemasa.enemy_hp };
     kemasLawan();
+    if (dariAuto) {
+      autoOn = false;
+      localStorage.setItem("arena_auto", "0");
+      paparKawalan();
+    }
+  } finally {
+    serangBerjalan = false;
   }
 }
 $("btnKembali").onclick = () => { hentiGelanggang(); battleSemasa = null; semakWatak(); };
