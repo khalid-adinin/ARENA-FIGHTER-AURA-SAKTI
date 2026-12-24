@@ -105,8 +105,8 @@
 
 <script>
 // ===== TUKAR 2 BARIS INI SAHAJA =====
-const SUPABASE_URL = "https://ibjzlppuhkmxxtbeyigc.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_2xDbdu8AbNB1MaFU2rCYuA_8QqIqTcA";
+const SUPABASE_URL = "LETAK_SUPABASE_URL_DI_SINI";
+const SUPABASE_ANON_KEY = "LETAK_ANON_KEY_DI_SINI";
 // ====================================
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -124,9 +124,16 @@ function mesej(id, teks, ok) {
 }
 
 async function muatAliran() {
-  const { data, error } = await db.from("martial_arts")
-    .select("*").eq("is_open", true).order("sort_order");
-  if (error) { mesej("msgCipta", error.message); return; }
+  const data = [
+    {id:"silat",name:"Silat",guru_name:"Tok Rimba",aura_color:"#22C55E",strength:"Mengelak dan crit balas"},
+    {id:"taekwondo",name:"Taekwondo",guru_name:"Master Han",aura_color:"#38BDF8",strength:"Tendangan crit tinggi"},
+    {id:"karate",name:"Karate",guru_name:"Sensei Batu",aura_color:"#EF4444",strength:"Damage dan pertahanan padu"},
+    {id:"muay_thai",name:"Muay Thai",guru_name:"Kru Siam",aura_color:"#F97316",strength:"Kesan Berdarah berlapis"},
+    {id:"aikido",name:"Aikido",guru_name:"Guru Sungai",aura_color:"#E2E8F0",strength:"Tangkis dan campak"},
+    {id:"wing_chun",name:"Wing Chun",guru_name:"Sifu Emas",aura_color:"#FACC15",strength:"Combo rantaian pantas"},
+    {id:"shaolin",name:"Shaolin",guru_name:"Rahib Loceng",aura_color:"#A855F7",strength:"HP dan pemulihan tinggi"},
+    {id:"mma",name:"MMA",guru_name:"Coach Sangkar",aura_color:"#F43F5E",strength:"Takedown dan Ground"}
+  ];
   $("senaraiAliran").innerHTML = data.map(a => `
     <div class="aliran" data-id="${a.id}" style="color:${a.aura_color}">
       <div class="dot" style="background:${a.aura_color}"></div>
@@ -148,7 +155,7 @@ async function semakWatak() {
   if (!session) { tunjuk("skrinAuth"); return; }
 
   const { data: watak } = await db.from("characters")
-    .select("*, martial_arts(name, guru_name, aura_color)")
+    .select("*")
     .eq("user_id", session.user.id).maybeSingle();
 
   if (!watak) {
@@ -157,8 +164,8 @@ async function semakWatak() {
     return;
   }
   $("namaWatak").textContent = watak.name;
-  $("infoAliran").textContent =
-    watak.martial_arts.name + " · Guru " + watak.martial_arts.guru_name;
+  const namaAliran = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
+  $("infoAliran").textContent = "Aliran " + (namaAliran[watak.martial_art_id] || watak.martial_art_id);
   $("stLevel").textContent = watak.level;
   $("stRank").textContent = watak.rank;
   $("stGold").textContent = watak.gold;
