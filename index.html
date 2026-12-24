@@ -112,7 +112,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 10</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 11</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -220,7 +220,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 10</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 11</p>
 </div>
 
 <script>
@@ -282,7 +282,8 @@ function tukarBunyi() {
   paparKawalan();
   if (bunyiOn) bunyi("tenaga");
 }
-function bunyi(jenis) {
+function bunyi(jenis, kuat) {
+  kuat = kuat || 1;
   if (!bunyiOn) return;
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -298,8 +299,20 @@ function bunyi(jenis) {
       o.connect(g); g.connect(audioCtx.destination);
       o.start(t + mula); o.stop(t + mula + lama + .02);
     };
-    if (jenis === "pukul") nada(160, 55, 0, .13, "square", .16);
-    else if (jenis === "crit") { nada(320, 60, 0, .2, "sawtooth", .18); nada(880, 1320, 0, .16, "square", .07); }
+    const hentam = (lama, vol) => {
+      const n = Math.floor(audioCtx.sampleRate * lama);
+      const buf = audioCtx.createBuffer(1, n, audioCtx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const src = audioCtx.createBufferSource(); src.buffer = buf;
+      const tapis = audioCtx.createBiquadFilter();
+      tapis.type = "lowpass"; tapis.frequency.value = 900 + kuat * 700;
+      const g = audioCtx.createGain(); g.gain.value = vol;
+      src.connect(tapis); tapis.connect(g); g.connect(audioCtx.destination);
+      src.start(t);
+    };
+    if (jenis === "pukul") { nada(190 - kuat * 35, 48, 0, .11 + kuat * .05, "square", .1 + kuat * .09); hentam(.07 + kuat * .05, .05 + kuat * .1); }
+    else if (jenis === "crit") { nada(340, 52, 0, .26, "sawtooth", .2); nada(880, 1400, 0, .18, "square", .08); nada(1320, 1760, .05, .2, "triangle", .06); hentam(.18, .2); }
     else if (jenis === "elak") nada(500, 980, 0, .14, "sine", .09);
     else if (jenis === "tenaga") nada(330, 760, 0, .28, "sine", .1);
     else if (jenis === "menang") [523,659,784,1047].forEach((f,i) => nada(f, f, i*.13, .24, "triangle", .13));
@@ -687,7 +700,7 @@ function resetAnimasi() {
   anim = {
     p: {x:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.35,side:0},
     e: {x:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.18,side:0},
-    floaters: [], effects: [], shake: 0
+    floaters: [], effects: [], shake: 0, flash: null
   };
 }
 resetAnimasi();
@@ -740,12 +753,24 @@ function lukisGelanggang(now) {
   lukisSpriteFighter(ctx, 540 + anim.e.x, 425 + bobE, -1, "#ef4444", anim.e,
     "musuh", now, boss ? 1.18 : 1, boss ? 0 : hashMusuh % 4);
   lukisKesan(ctx, now);
-  anim.floaters = anim.floaters.filter(f => now - f.mula < 950);
+  if (anim.flash) {
+    const ft = (now - anim.flash.mula) / 180;
+    if (ft >= 1) anim.flash = null;
+    else {
+      ctx.save();
+      ctx.globalAlpha = (1 - ft) * anim.flash.kuat;
+      ctx.fillStyle = anim.flash.warna;
+      ctx.fillRect(-30, -30, 860, 560);
+      ctx.restore();
+    }
+  }
+  anim.floaters = anim.floaters.filter(f => now - f.mula < 1050);
   anim.floaters.forEach(f => {
-    const t = (now - f.mula) / 950;
+    const t = (now - f.mula) / 1050;
+    const pop = t < .16 ? .55 + (t / .16) * .62 : 1.17 - Math.min(1, (t - .16) / .2) * .17;
     ctx.save();
-    ctx.globalAlpha = 1 - t;
-    ctx.font = "900 " + f.besar + "px system-ui, sans-serif";
+    ctx.globalAlpha = t < .65 ? 1 : 1 - (t - .65) / .35;
+    ctx.font = "900 " + Math.round(f.besar * pop) + "px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,.75)";
     ctx.strokeText(f.teks, f.x, f.y - t * 62);
@@ -836,9 +861,9 @@ function lukisSpriteFighter(ctx, x, y, arah, warna, st, id, now, skala, hue) {
   ctx.restore();
 }
 function lukisKesan(ctx, now) {
-  anim.effects = anim.effects.filter(e => now - e.mula < 340);
+  anim.effects = anim.effects.filter(e => now - e.mula < 460);
   anim.effects.forEach(e => {
-    const t = (now - e.mula) / 340;
+    const t = (now - e.mula) / 460;
     ctx.save();
     ctx.globalAlpha = 1 - t;
     ctx.strokeStyle = e.warna;
@@ -852,7 +877,13 @@ function lukisKesan(ctx, now) {
       ctx.lineTo(e.x + Math.cos(a)*r2, e.y + Math.sin(a)*r2);
       ctx.stroke();
     }
-    ctx.beginPath(); ctx.arc(e.x,e.y,14+t*34,0,Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(e.x,e.y,14+t*44,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle = e.warna;
+    (e.percik || []).forEach(q => {
+      const px = e.x + q.vx * t * 3.2;
+      const py = e.y + q.vy * t * 3.2 + t * t * 90;
+      ctx.beginPath(); ctx.arc(px, py, q.r * (1 - t * .6), 0, Math.PI*2); ctx.fill();
+    });
     ctx.restore();
   });
 }
@@ -949,26 +980,44 @@ async function animasiLog(l) {
     A.aura = 1;
     await tween(170, t => { A.x = arah * 92 * t; A.punch = t; A.lean = .13 * t; });
     if (l.damage > 0) {
-      bunyi(l.is_crit ? "crit" : "pukul");
-      D.hurt = 1; D.x = arah * 20;
-      anim.shake = l.is_crit ? 15 : 7;
+      const maxHpSasaran = sasaran === "e" ? battleSemasa.enemy_max_hp : battleSemasa.player_max_hp;
+      const peratus = maxHpSasaran ? l.damage / maxHpSasaran : 0;
+      const tahap = l.is_crit ? 3 : peratus >= .18 ? 2 : peratus >= .09 ? 1 : 0;
+      const kuat = [.7, 1, 1.45, 1.9][tahap];
+      bunyi(l.is_crit ? "crit" : "pukul", kuat);
+      if (navigator.vibrate) navigator.vibrate(tahap === 3 ? [35, 30, 55] : tahap === 2 ? 45 : tahap === 1 ? 22 : 10);
+      D.hurt = 1;
+      D.x = arah * [20, 34, 52, 68][tahap];
+      D.lean = -[.05, .09, .15, .2][tahap];
+      anim.shake = [8, 13, 20, 28][tahap];
+      if (tahap >= 2) anim.flash = {warna: l.is_crit ? "#facc15" : "#ffffff",
+        mula: performance.now(), kuat: l.is_crit ? .34 : .2};
+      const percik = [];
+      for (let i = 0; i < 10 + tahap * 7; i++) {
+        const a = Math.random() * Math.PI * 2, laju = 14 + Math.random() * (22 + tahap * 16);
+        percik.push({vx: Math.cos(a) * laju, vy: Math.sin(a) * laju - 12, r: 2 + Math.random() * 3.5});
+      }
       anim.effects.push({x:xSasaran + (sasaran === "e" ? -38 : 38), y:292,
-        mula:performance.now(), warna:l.is_crit ? "#facc15" : "#ffffff", crit:!!l.is_crit});
+        mula:performance.now(), warna:l.is_crit ? "#facc15" : tahap === 2 ? "#fb923c" : "#ffffff",
+        crit:!!l.is_crit, percik:percik});
       if (sasaran === "e") paparHp.e = Math.max(0, paparHp.e - l.damage);
       else paparHp.p = Math.max(0, paparHp.p - l.damage);
       kemasBarSaja();
-      floater("-" + l.damage + (l.is_crit ? " CRIT!" : ""), xSasaran, 190,
-        l.is_crit ? "#facc15" : "#fff", l.is_crit ? 42 : 32);
+      if (l.is_crit) floater("KRITIKAL!", xSasaran, 128, "#facc15", 34);
+      else if (tahap === 2) floater("PADU!", xSasaran, 136, "#fb923c", 30);
+      floater("-" + l.damage, xSasaran, 190,
+        l.is_crit ? "#facc15" : tahap === 2 ? "#fdba74" : "#fff", [32, 38, 46, 56][tahap]);
+      await tunggu([35, 70, 115, 160][tahap]);
     } else {
       bunyi("elak");
       D.dodge = 1; D.x = arah * 46;
       floater(l.is_dodge ? "ELAK!" : "TERSASAR", xSasaran, 190, "#bae6fd", 28);
     }
     await tunggu(300);
-    const xD = D.x;
-    await tween(200, t => {
+    const xD = D.x, leanD = D.lean || 0;
+    await tween(220, t => {
       A.x = arah * 92 * (1-t); A.punch = 1-t; A.lean = .13 * (1-t);
-      D.x = xD * (1-t); D.hurt = 1-t; D.dodge = 1-t;
+      D.x = xD * (1-t); D.hurt = 1-t; D.dodge = 1-t; D.lean = leanD * (1-t);
     });
     A.aura = penyerang === "p" ? .35 : (battleSemasa && battleSemasa.is_boss ? .55 : .18);
     return;
