@@ -25,7 +25,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ARENA FIGHTER: Aura Sakti</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -122,29 +121,60 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 3</p>
 </div>
 
 <script>
-// ===== TUKAR 2 BARIS INI SAHAJA =====
-const SUPABASE_URL = "LETAK_SUPABASE_URL_DI_SINI";
-const SUPABASE_ANON_KEY = "LETAK_ANON_KEY_DI_SINI";
-// ====================================
-
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const SUPABASE_URL = "https://ibjzlppuhkmxxtbeyigc.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_2xDbdu8AbNB1MaFU2rCYuA_8QqIqTcA";
 const $ = id => document.getElementById(id);
 let aliranDipilih = null;
+let sesi = null;
+try { sesi = JSON.parse(localStorage.getItem("arena_sesi") || "null"); } catch(e) {}
 
 function tunjuk(id) {
-  ["skrinAuth","skrinCipta","skrinUtama"].forEach(s =>
-    $(s).classList.toggle("hidden", s !== id));
+  ["skrinAuth","skrinCipta","skrinUtama"].forEach(x =>
+    $(x).classList.toggle("hidden", x !== id));
   $("msgLoad").textContent = "";
 }
 function mesej(id, teks, ok) {
   $(id).textContent = teks;
   $(id).className = "msg " + (ok ? "ok" : "err");
 }
-
-async function muatAliran() {
+async function panggil(path, pilihan) {
+  pilihan = pilihan || {};
+  const kawalan = new AbortController();
+  const masa = setTimeout(() => kawalan.abort(), 10000);
+  try {
+    const r = await fetch(SUPABASE_URL + path, {
+      method: pilihan.method || "GET",
+      signal: kawalan.signal,
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": "Bearer " + (sesi ? sesi.access_token : SUPABASE_ANON_KEY),
+        "Content-Type": "application/json"
+      },
+      body: pilihan.body ? JSON.stringify(pilihan.body) : undefined
+    });
+    const teks = await r.text();
+    let data = null;
+    try { data = teks ? JSON.parse(teks) : null; } catch(e) {}
+    if (!r.ok) {
+      const ayat = (data && (data.message || data.msg || data.error_description || data.error)) || ("Ralat " + r.status);
+      throw new Error(ayat);
+    }
+    return data;
+  } catch(e) {
+    if (e.name === "AbortError") throw new Error("Sambungan lambat. Cuba refresh.");
+    throw e;
+  } finally { clearTimeout(masa); }
+}
+function simpanSesi(data) {
+  sesi = data;
+  if (data) localStorage.setItem("arena_sesi", JSON.stringify(data));
+  else localStorage.removeItem("arena_sesi");
+}
+function muatAliran() {
   const data = [
     {id:"silat",name:"Silat",guru_name:"Tok Rimba",aura_color:"#22C55E",strength:"Mengelak dan crit balas"},
     {id:"taekwondo",name:"Taekwondo",guru_name:"Master Han",aura_color:"#38BDF8",strength:"Tendangan crit tinggi"},
@@ -155,13 +185,12 @@ async function muatAliran() {
     {id:"shaolin",name:"Shaolin",guru_name:"Rahib Loceng",aura_color:"#A855F7",strength:"HP dan pemulihan tinggi"},
     {id:"mma",name:"MMA",guru_name:"Coach Sangkar",aura_color:"#F43F5E",strength:"Takedown dan Ground"}
   ];
-  $("senaraiAliran").innerHTML = data.map(a => `
-    <div class="aliran" data-id="${a.id}" style="color:${a.aura_color}">
-      <div class="dot" style="background:${a.aura_color}"></div>
-      <b style="color:#fff">${a.name}</b>
-      <small>Guru ${a.guru_name}</small>
-      <small>${a.strength}</small>
-    </div>`).join("");
+  $("senaraiAliran").innerHTML = data.map(a =>
+    '<div class="aliran" data-id="' + a.id + '" style="color:' + a.aura_color + '">' +
+    '<div class="dot" style="background:' + a.aura_color + '"></div>' +
+    '<b style="color:#fff">' + a.name + '</b>' +
+    '<small>Guru ' + a.guru_name + '</small>' +
+    '<small>' + a.strength + '</small></div>').join("");
   document.querySelectorAll(".aliran").forEach(el => {
     el.onclick = () => {
       document.querySelectorAll(".aliran").forEach(x => x.classList.remove("pilih"));
@@ -170,84 +199,70 @@ async function muatAliran() {
     };
   });
 }
-
 async function semakWatak() {
- try {
-  const hasil = await Promise.race([
-    db.auth.getSession(),
-    new Promise((_, tolak) => setTimeout(() => tolak(new Error("Sambungan lambat. Refresh halaman ini.")), 8000))
-  ]);
-  const { data: { session }, error: ralatSesi } = hasil;
-  if (ralatSesi) throw ralatSesi;
-  if (!session) { tunjuk("skrinAuth"); return; }
-
-  const { data: watak } = await db.from("characters")
-    .select("*")
-    .eq("user_id", session.user.id).maybeSingle();
-
-  if (!watak) {
-    tunjuk("skrinCipta");
-    await muatAliran();
-    return;
+  if (!sesi || !sesi.user) { tunjuk("skrinAuth"); return; }
+  try {
+    const senarai = await panggil("/rest/v1/characters?select=*&user_id=eq." + sesi.user.id);
+    const watak = senarai && senarai[0];
+    if (!watak) { tunjuk("skrinCipta"); muatAliran(); return; }
+    const namaAliran = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
+    $("namaWatak").textContent = watak.name;
+    $("infoAliran").textContent = "Aliran " + (namaAliran[watak.martial_art_id] || watak.martial_art_id);
+    $("stLevel").textContent = watak.level;
+    $("stRank").textContent = watak.rank;
+    $("stGold").textContent = watak.gold;
+    $("stEnergy").textContent = watak.mission_energy + "/" + watak.max_mission_energy;
+    $("stWin").textContent = watak.wins;
+    $("stLose").textContent = watak.losses;
+    tunjuk("skrinUtama");
+  } catch(e) {
+    simpanSesi(null);
+    tunjuk("skrinAuth");
+    mesej("msgAuth", e.message);
   }
-  $("namaWatak").textContent = watak.name;
-  const namaAliran = {silat:"Silat",taekwondo:"Taekwondo",karate:"Karate",muay_thai:"Muay Thai",aikido:"Aikido",wing_chun:"Wing Chun",shaolin:"Shaolin",mma:"MMA"};
-  $("infoAliran").textContent = "Aliran " + (namaAliran[watak.martial_art_id] || watak.martial_art_id);
-  $("stLevel").textContent = watak.level;
-  $("stRank").textContent = watak.rank;
-  $("stGold").textContent = watak.gold;
-  $("stEnergy").textContent = watak.mission_energy + "/" + watak.max_mission_energy;
-  $("stWin").textContent = watak.wins;
-  $("stLose").textContent = watak.losses;
-  tunjuk("skrinUtama");
- } catch (e) {
-  $("msgLoad").textContent = "Ralat: " + e.message;
-  $("msgLoad").className = "msg err";
-  tunjuk("skrinAuth");
-  $("msgLoad").textContent = "Ralat: " + e.message;
-  $("msgLoad").className = "msg err";
- }
 }
-
 $("btnLogin").onclick = async () => {
   mesej("msgAuth", "Sedang log masuk...", true);
-  const { error } = await db.auth.signInWithPassword({
-    email: $("email").value.trim(), password: $("password").value
-  });
-  if (error) return mesej("msgAuth", error.message);
-  semakWatak();
+  try {
+    const data = await panggil("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      body: { email: $("email").value.trim(), password: $("password").value }
+    });
+    simpanSesi(data);
+    semakWatak();
+  } catch(e) { mesej("msgAuth", e.message); }
 };
-
 $("btnRegister").onclick = async () => {
   mesej("msgAuth", "Sedang daftar...", true);
-  const { data, error } = await db.auth.signUp({
-    email: $("email").value.trim(), password: $("password").value
-  });
-  if (error) return mesej("msgAuth", error.message);
-  if (!data.session)
-    return mesej("msgAuth", "Daftar berjaya. Semak email untuk sahkan akaun, lepas tu log masuk.", true);
-  semakWatak();
+  try {
+    const data = await panggil("/auth/v1/signup", {
+      method: "POST",
+      body: { email: $("email").value.trim(), password: $("password").value }
+    });
+    if (!data.access_token)
+      return mesej("msgAuth", "Daftar berjaya. Semak email untuk sahkan akaun, lepas tu log masuk.", true);
+    simpanSesi(data);
+    semakWatak();
+  } catch(e) { mesej("msgAuth", e.message); }
 };
-
 $("btnCipta").onclick = async () => {
   if (!aliranDipilih) return mesej("msgCipta", "Pilih aliran dulu.");
   $("btnCipta").disabled = true;
   mesej("msgCipta", "Aura sedang bangkit...", true);
-  const { error } = await db.rpc("create_character", {
-    p_username: $("username").value.trim(),
-    p_character_name: $("charName").value.trim(),
-    p_martial_art_id: aliranDipilih
-  });
+  try {
+    await panggil("/rest/v1/rpc/create_character", {
+      method: "POST",
+      body: {
+        p_username: $("username").value.trim(),
+        p_character_name: $("charName").value.trim(),
+        p_martial_art_id: aliranDipilih
+      }
+    });
+    semakWatak();
+  } catch(e) { mesej("msgCipta", e.message); }
   $("btnCipta").disabled = false;
-  if (error) return mesej("msgCipta", error.message);
-  semakWatak();
 };
-
-$("btnLogout").onclick = async () => {
-  await db.auth.signOut();
-  tunjuk("skrinAuth");
-};
-
+$("btnLogout").onclick = () => { simpanSesi(null); tunjuk("skrinAuth"); };
 semakWatak();
 </script>
 <script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body>
