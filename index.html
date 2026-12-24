@@ -106,6 +106,14 @@
   .statrow small { display:block; color:#cbd5e1; font-size:11px; margin-top:2px; line-height:1.45; }
   .statrow .nilai { font-size:18px; font-weight:800; min-width:28px; text-align:center; }
   .statrow button { width:44px; margin:0; padding:10px 0; font-size:18px; }
+
+  .hud { display:flex; gap:10px; margin-bottom:10px; }
+  .hud > div { flex:1; background:rgba(0,0,0,.3); border-radius:12px; padding:10px; text-align:left; }
+  .hud > div:last-child { text-align:right; }
+  .hud b { display:block; font-size:14px; }
+  .hud small { color:#cbd5e1; font-size:11px; }
+  #gelanggang { display:block; width:100%; aspect-ratio:8/5; border-radius:16px;
+    border:1px solid rgba(255,255,255,.2); background:#0b1026; }
   .hidden { display: none; }
 </style>
 </head>
@@ -172,9 +180,8 @@
   <div id="skrinLawan" class="card hidden">
     <h3 id="tajukMisi" style="text-align:center"></h3>
     <p id="pusingan" style="text-align:center;color:#cbd5e1;font-size:12px;margin:4px 0 14px"></p>
-    <div class="lawan">
-      <div class="fighter" id="kadPemain">
-        <div class="muka" id="mukaPemain"></div>
+    <div class="hud">
+      <div>
         <b id="namaPemain"></b>
         <small id="infoPemain"></small>
         <div class="bar hp"><i id="barHpPemain" style="width:100%"></i></div>
@@ -182,14 +189,14 @@
         <div class="bar tenaga"><i id="barTenaga" style="width:100%"></i></div>
         <div class="hpteks" id="tenagaPemain"></div>
       </div>
-      <div class="fighter" style="color:#ef4444">
-        <div class="muka" style="background:#ef4444"></div>
+      <div>
         <b id="namaMusuh"></b>
         <small id="infoMusuh"></small>
         <div class="bar hp musuh"><i id="barHpMusuh" style="width:100%"></i></div>
         <div class="hpteks" id="hpMusuh"></div>
       </div>
     </div>
+    <canvas id="gelanggang" width="800" height="500"></canvas>
     <div id="senaraiTeknik" class="teknik"></div>
     <p id="msgLawan" class="msg"></p>
     <div id="logLawan"></div>
@@ -197,7 +204,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 6</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 7</p>
 </div>
 
 <script>
@@ -440,8 +447,9 @@ async function paparLawan(logAwal) {
   $("tajukMisi").textContent = b.mission_name;
   $("namaPemain").textContent = watakSemasa.fighter_name;
   $("infoPemain").textContent = "Level " + watakSemasa.level + " · " + (namaAliranMap[watakSemasa.martial_art_id] || "");
-  $("kadPemain").style.color = warnaAliran[watakSemasa.martial_art_id] || "#facc15";
-  $("mukaPemain").style.background = warnaAliran[watakSemasa.martial_art_id] || "#facc15";
+  warnaPemain = warnaAliran[watakSemasa.martial_art_id] || "#facc15";
+  paparHp = { p: b.player_hp, e: b.enemy_hp };
+  resetAnimasi();
   $("namaMusuh").textContent = b.enemy_name;
   $("infoMusuh").textContent = "Level " + b.enemy_level;
   $("logLawan").innerHTML = "";
@@ -453,15 +461,18 @@ async function paparLawan(logAwal) {
   mesej("msgLawan", "", true);
   kemasLawan();
   tunjuk("skrinLawan");
+  mulaGelanggang();
 }
 
 function kemasLawan() {
   const b = battleSemasa;
   $("pusingan").textContent = b.status === "selesai" ? "Perlawanan selesai" : "Pusingan " + b.current_round;
-  $("barHpPemain").style.width = Math.max(0, b.player_hp / b.player_max_hp * 100) + "%";
-  $("hpPemain").textContent = "HP " + b.player_hp + "/" + b.player_max_hp;
-  $("barHpMusuh").style.width = Math.max(0, b.enemy_hp / b.enemy_max_hp * 100) + "%";
-  $("hpMusuh").textContent = "HP " + b.enemy_hp + "/" + b.enemy_max_hp;
+  const hpP = paparHp ? paparHp.p : b.player_hp;
+  const hpE = paparHp ? paparHp.e : b.enemy_hp;
+  $("barHpPemain").style.width = Math.max(0, hpP / b.player_max_hp * 100) + "%";
+  $("hpPemain").textContent = "HP " + hpP + "/" + b.player_max_hp;
+  $("barHpMusuh").style.width = Math.max(0, hpE / b.enemy_max_hp * 100) + "%";
+  $("hpMusuh").textContent = "HP " + hpE + "/" + b.enemy_max_hp;
   $("barTenaga").style.width = b.player_energy + "%";
   $("tenagaPemain").textContent = "Tenaga " + b.player_energy + "/100";
   if (b.status === "selesai") {
@@ -494,6 +505,253 @@ function tambahLog(l) {
   $("logLawan").scrollTop = $("logLawan").scrollHeight;
 }
 
+
+let warnaPemain = "#facc15";
+let paparHp = null;
+let rafGelanggang = null;
+let anim = null;
+function resetAnimasi() {
+  anim = {
+    p: {x:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.35},
+    e: {x:0,punch:0,lean:0,hurt:0,dodge:0,ko:0,aura:.18},
+    floaters: [], shake: 0
+  };
+}
+resetAnimasi();
+function tunggu(ms) { return new Promise(r => setTimeout(r, ms)); }
+function tween(ms, fn) {
+  return new Promise(resolve => {
+    const mula = performance.now();
+    function langkah(now) {
+      const t = Math.min(1, (now - mula) / ms);
+      fn(t * t * (3 - 2 * t));
+      if (t < 1) requestAnimationFrame(langkah); else resolve();
+    }
+    requestAnimationFrame(langkah);
+  });
+}
+function floater(teks, x, y, warna, besar) {
+  anim.floaters.push({teks:teks,x:x,y:y,warna:warna,besar:besar||30,mula:performance.now()});
+}
+function mulaGelanggang() {
+  if (rafGelanggang) return;
+  const loop = now => {
+    if ($("skrinLawan").classList.contains("hidden")) { rafGelanggang = null; return; }
+    lukisGelanggang(now);
+    rafGelanggang = requestAnimationFrame(loop);
+  };
+  rafGelanggang = requestAnimationFrame(loop);
+}
+function hentiGelanggang() {
+  if (rafGelanggang) cancelAnimationFrame(rafGelanggang);
+  rafGelanggang = null;
+}
+function lukisGelanggang(now) {
+  const cv = $("gelanggang"); if (!cv) return;
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0,0,800,500);
+  ctx.save();
+  if (anim.shake > .3) {
+    ctx.translate((Math.random()-.5)*anim.shake,(Math.random()-.5)*anim.shake);
+    anim.shake *= .82;
+  }
+  lukisLatar(ctx, now);
+  const bobP = Math.sin(now/280) * 4;
+  const bobE = Math.sin(now/300 + 2) * 4;
+  const kulit = {cerah:"#f1c27d",sawo_matang:"#c68642",gelap:"#8d5524"};
+  const rambut = {hitam:"#111827",perang:"#6b4423",merah:"#991b1b",biru:"#1d4ed8",putih:"#e5e7eb"};
+  lukisFighter(ctx, 235 + anim.p.x, 425 + bobP, 1, warnaPemain, anim.p,
+    kulit[watakSemasa.skin_tone] || "#c68642", rambut[watakSemasa.hair_color] || "#111827", warnaPemain);
+  lukisFighter(ctx, 565 + anim.e.x, 425 + bobE, -1, "#ef4444", anim.e,
+    "#d9a066", "#111827", "#374151");
+  anim.floaters = anim.floaters.filter(f => now - f.mula < 950);
+  anim.floaters.forEach(f => {
+    const t = (now - f.mula) / 950;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.font = "900 " + f.besar + "px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,.75)";
+    ctx.strokeText(f.teks, f.x, f.y - t * 62);
+    ctx.fillStyle = f.warna;
+    ctx.fillText(f.teks, f.x, f.y - t * 62);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+function lukisLatar(ctx, now) {
+  const g = ctx.createLinearGradient(0,0,0,500);
+  g.addColorStop(0,"#111827"); g.addColorStop(.55,"#1e1b4b"); g.addColorStop(1,"#0f172a");
+  ctx.fillStyle = g; ctx.fillRect(-20,-20,840,540);
+  // Penonton
+  for (let r=0;r<4;r++) for (let i=0;i<42;i++) {
+    const x = 18 + i*19 + ((r%2)*8);
+    const y = 58 + r*27 + Math.sin(now/420 + i)*2;
+    ctx.fillStyle = ["#334155","#475569","#7c2d12","#155e75","#713f12"][(i+r*2)%5];
+    ctx.beginPath(); ctx.arc(x,y,7,0,Math.PI*2); ctx.fill();
+  }
+  // Sepanduk
+  ctx.fillStyle = "rgba(220,38,38,.92)";
+  ctx.fillRect(245,18,310,42);
+  ctx.fillStyle = "#fff"; ctx.font = "900 25px system-ui, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("KOTA GELANGGANG",400,47);
+  // Lampu sorot
+  [[130,0,300,430],[670,0,500,430],[400,0,400,430]].forEach(s => {
+    const lg = ctx.createLinearGradient(s[0],0,s[2],430);
+    lg.addColorStop(0,"rgba(253,224,71,.28)"); lg.addColorStop(1,"rgba(253,224,71,0)");
+    ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.moveTo(s[0]-18,0); ctx.lineTo(s[0]+18,0);
+    ctx.lineTo(s[2]+115,430); ctx.lineTo(s[2]-115,430); ctx.closePath(); ctx.fill();
+  });
+  // Tali gelanggang belakang
+  ctx.strokeStyle = "rgba(248,113,113,.8)"; ctx.lineWidth = 5;
+  [252,288,324].forEach(y => { ctx.beginPath(); ctx.moveTo(62,y); ctx.lineTo(738,y); ctx.stroke(); });
+  ctx.fillStyle = "#991b1b"; ctx.fillRect(52,232,16,190); ctx.fillRect(732,232,16,190);
+  // Lantai gelanggang
+  const fg = ctx.createLinearGradient(0,385,0,500);
+  fg.addColorStop(0,"#475569"); fg.addColorStop(1,"#1e293b");
+  ctx.fillStyle = fg;
+  ctx.beginPath(); ctx.moveTo(55,390); ctx.lineTo(745,390); ctx.lineTo(795,482); ctx.lineTo(5,482); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "rgba(250,204,21,.55)"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(400,438,190,34,0,0,Math.PI*2); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.font = "900 34px system-ui, sans-serif";
+  ctx.fillText("AF",400,450);
+}
+function lukisFighter(ctx, x, y, arah, warna, st, kulit, rambut, uniform) {
+  // Bayang
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.38)";
+  ctx.beginPath(); ctx.ellipse(x,432,62,13,0,0,Math.PI*2); ctx.fill();
+  ctx.translate(x,y);
+  ctx.scale(arah,1);
+  ctx.rotate(st.lean - st.ko * 1.25);
+  ctx.translate(0, st.ko * 18);
+  // Aura
+  if (st.aura > .03) {
+    const ag = ctx.createRadialGradient(0,-105,8,0,-105,105);
+    ag.addColorStop(0, warna + "cc"); ag.addColorStop(.55, warna + "55"); ag.addColorStop(1, warna + "00");
+    ctx.globalAlpha = Math.min(1, st.aura);
+    ctx.fillStyle = ag;
+    ctx.beginPath(); ctx.ellipse(0,-105,66,112,0,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  // Kaki
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 19;
+  ctx.beginPath(); ctx.moveTo(-4,-80); ctx.lineTo(-30,-10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(10,-80); ctx.lineTo(36,-10); ctx.stroke();
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath(); ctx.ellipse(-34,-6,17,8,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(40,-6,17,8,0,0,Math.PI*2); ctx.fill();
+  // Tangan belakang
+  ctx.strokeStyle = kulit; ctx.lineWidth = 15;
+  ctx.beginPath(); ctx.moveTo(-18,-132); ctx.lineTo(-44,-104); ctx.lineTo(-27,-86); ctx.stroke();
+  ctx.fillStyle = warna;
+  ctx.beginPath(); ctx.arc(-27,-86,15,0,Math.PI*2); ctx.fill();
+  // Badan / uniform
+  ctx.fillStyle = uniform;
+  ctx.beginPath(); ctx.roundRect(-31,-150,64,82,18); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.24)";
+  ctx.beginPath(); ctx.moveTo(-8,-150); ctx.lineTo(14,-150); ctx.lineTo(2,-104); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#111827"; ctx.fillRect(-31,-84,64,13);
+  ctx.fillStyle = warna; ctx.fillRect(-6,-84,13,24);
+  // Tangan depan / pukulan
+  const gx = 43 + st.punch * 58;
+  const gy = -112 - st.punch * 18;
+  ctx.strokeStyle = kulit; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(20,-134); ctx.lineTo((20+gx)/2,-96); ctx.lineTo(gx,gy); ctx.stroke();
+  ctx.fillStyle = warna;
+  ctx.beginPath(); ctx.arc(gx,gy,17,0,Math.PI*2); ctx.fill();
+  // Kepala besar gaya chibi
+  ctx.fillStyle = kulit;
+  ctx.beginPath(); ctx.arc(4,-184,39,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = rambut;
+  ctx.beginPath(); ctx.arc(0,-198,39,Math.PI,Math.PI*2); ctx.fill();
+  ctx.fillRect(-39,-202,78,13);
+  // Ikat kepala aliran
+  ctx.fillStyle = warna; ctx.fillRect(-36,-196,76,13);
+  ctx.strokeStyle = warna; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(-36,-190); ctx.quadraticCurveTo(-58,-178,-54,-154); ctx.stroke();
+  // Muka
+  ctx.fillStyle = "#111827";
+  if (st.ko > .5) {
+    ctx.font = "900 20px system-ui"; ctx.textAlign = "center"; ctx.fillText("×",24,-176);
+  } else {
+    ctx.beginPath(); ctx.arc(24,-180,4,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = "#111827"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(14,-194); ctx.lineTo(31,-190); ctx.stroke();
+    ctx.beginPath(); ctx.arc(25,-163,8,.15,Math.PI-.4); ctx.stroke();
+  }
+  if (st.hurt > .03) {
+    ctx.globalAlpha = st.hurt * .55;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.ellipse(0,-118,58,112,0,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+async function animasiLog(l) {
+  tambahLog(l);
+  if (l.actor === "pemain" || l.actor === "musuh") {
+    const penyerang = l.actor === "pemain" ? "p" : "e";
+    const sasaran = penyerang === "p" ? "e" : "p";
+    if (l.action_name === "Tarik Nafas") {
+      anim.p.aura = 1;
+      floater("+TENAGA",235,205,"#38bdf8",28);
+      await tunggu(650);
+      anim.p.aura = .35;
+      return;
+    }
+    const A = anim[penyerang], D = anim[sasaran];
+    const arah = penyerang === "p" ? 1 : -1;
+    const xSasaran = sasaran === "p" ? 235 : 565;
+    A.aura = 1;
+    await tween(170, t => { A.x = arah * 64 * t; A.punch = t; A.lean = .13 * t; });
+    if (l.damage > 0) {
+      D.hurt = 1; D.x = arah * 20;
+      anim.shake = l.is_crit ? 15 : 7;
+      if (sasaran === "e") paparHp.e = Math.max(0, paparHp.e - l.damage);
+      else paparHp.p = Math.max(0, paparHp.p - l.damage);
+      kemasBarSaja();
+      floater("-" + l.damage + (l.is_crit ? " CRIT!" : ""), xSasaran, 190,
+        l.is_crit ? "#facc15" : "#fff", l.is_crit ? 42 : 32);
+    } else {
+      D.dodge = 1; D.x = arah * 46;
+      floater(l.is_dodge ? "ELAK!" : "TERSASAR", xSasaran, 190, "#bae6fd", 28);
+    }
+    await tunggu(300);
+    const xD = D.x;
+    await tween(200, t => {
+      A.x = arah * 64 * (1-t); A.punch = 1-t; A.lean = .13 * (1-t);
+      D.x = xD * (1-t); D.hurt = 1-t; D.dodge = 1-t;
+    });
+    A.aura = penyerang === "p" ? .35 : .18;
+    return;
+  }
+  if (l.actor === "sistem") {
+    if (l.action_name === "Menang") {
+      await tween(550, t => { anim.e.ko = t; });
+      anim.p.aura = 1;
+      floater("MENANG!",400,150,"#facc15",52);
+      await tunggu(650);
+    } else if (l.action_name === "Kalah") {
+      await tween(550, t => { anim.p.ko = t; });
+      floater("KALAH",400,150,"#f87171",48);
+      await tunggu(650);
+    } else if (l.effect_applied || /hilang imbangan|Rusuk/.test(l.log_text || "")) {
+      floater("KESAN AKTIF!",565,205,"#c084fc",27);
+      await tunggu(500);
+    }
+  }
+}
+function kemasBarSaja() {
+  const b = battleSemasa;
+  $("barHpPemain").style.width = Math.max(0, paparHp.p / b.player_max_hp * 100) + "%";
+  $("hpPemain").textContent = "HP " + paparHp.p + "/" + b.player_max_hp;
+  $("barHpMusuh").style.width = Math.max(0, paparHp.e / b.enemy_max_hp * 100) + "%";
+  $("hpMusuh").textContent = "HP " + paparHp.e + "/" + b.enemy_max_hp;
+}
+
 async function serang(techniqueId) {
   document.querySelectorAll("#senaraiTeknik button").forEach(x => x.disabled = true);
   mesej("msgLawan", "Aura bergetar...", true);
@@ -505,19 +763,20 @@ async function serang(techniqueId) {
     battleSemasa = Object.assign({}, battleSemasa, hasil);
     mesej("msgLawan", "", true);
     for (const l of (hasil.logs || [])) {
-      tambahLog(l);
-      await new Promise(r => setTimeout(r, 450));
+      await animasiLog(l);
     }
+    paparHp = { p: hasil.player_hp, e: hasil.enemy_hp };
     kemasLawan();
     if (hasil.status === "selesai") {
       mesej("msgLawan", hasil.attacker_won ? "🏆 MENANG!" : "💀 KALAH. Cuba lagi.", hasil.attacker_won);
     }
   } catch(e) {
     mesej("msgLawan", e.message);
+    paparHp = { p: battleSemasa.player_hp, e: battleSemasa.enemy_hp };
     kemasLawan();
   }
 }
-$("btnKembali").onclick = () => { battleSemasa = null; semakWatak(); };
+$("btnKembali").onclick = () => { hentiGelanggang(); battleSemasa = null; semakWatak(); };
 
 $("btnLogin").onclick = async () => {
   mesej("msgAuth", "Sedang log masuk...", true);
