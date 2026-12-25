@@ -113,7 +113,7 @@
 <div class="wrap">
   <h1>ARENA <span>FIGHTER</span></h1>
   <p class="tagline">Aura Sakti &middot; Semua Aliran. Satu Gelanggang.</p>
-  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 17</p>
+  <p style="text-align:center;color:#facc15;font-size:12px;font-weight:700;margin:-12px 0 16px">VERSI 18</p>
 
   <!-- SKRIN LOG MASUK / DAFTAR -->
   <div id="skrinAuth" class="card hidden">
@@ -160,6 +160,7 @@
       <button data-tab="misi" onclick="bukaTab('misi')">⚔️ MISI</button>
       <button data-tab="latihan" onclick="bukaTab('latihan')">💪 LATIHAN <span id="badgeLatihan"></span></button>
       <button data-tab="dewan" onclick="bukaTab('dewan')">🏛️ DEWAN <span id="badgeDewan"></span></button>
+      <button data-tab="kedai" onclick="bukaTab('kedai')">🛒 KEDAI GEAR</button>
       <button data-tab="kota" onclick="bukaTab('kota')">🏙️ KOTA</button>
     </div>
     <div id="panelMisi" class="panelKota">
@@ -180,10 +181,17 @@
       <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Teknik terbuka sendiri bila level cukup.</p>
       <div id="senaraiTeknikDewan"><p class="msg">Memuatkan teknik...</p></div>
     </div>
+    <div id="panelKedai" class="panelKota hidden">
+      <h3 style="margin-top:16px">🛒 Kedai Gear</h3>
+      <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Beli gear, terus dipakai. Stat gear masuk dalam perlawanan seterusnya.</p>
+      <p id="teksEmasKedai" style="color:#facc15;font-size:13px;font-weight:700;margin-top:4px"></p>
+      <div id="senaraiGear"><p class="msg">Memuatkan gear...</p></div>
+      <p id="msgKedai" class="msg"></p>
+    </div>
     <div id="panelKota" class="panelKota hidden">
       <h3 style="margin-top:16px">Bangunan Kota Gelanggang</h3>
       <p style="color:#cbd5e1;font-size:12px;margin-top:4px">Bangunan ini dibuka ikut fasa. Yang berkunci belum boleh masuk.</p>
-      <div class="misi"><b>🛒 Kedai Gear</b><small>Uniform, sarung tangan, senjata dan naik taraf Batu Aura.</small><button disabled>🔒 DIBUKA FASA 4</button></div>
+      <div class="misi"><b>🛒 Kedai Gear</b><small>Uniform, sarung tangan, senjata dan naik taraf Batu Aura.</small><button onclick="bukaTab('kedai')">MASUK KEDAI</button></div>
       <div class="misi"><b>🥊 Gelanggang PvP</b><small>Lawan fighter pemain lain dan naik ranking musim.</small><button disabled>🔒 DIBUKA FASA 5</button></div>
       <div class="misi"><b>🐯 Rakan Sparring</b><small>Rakan haiwan aura yang membesar dan berubah rupa.</small><button disabled>🔒 DIBUKA FASA 6</button></div>
       <div class="misi"><b>🏯 Dojo</b><small>Berkumpul, sumbang, lawan Boss Dojo dan Perang Dojo.</small><button disabled>🔒 DIBUKA FASA 7</button></div>
@@ -221,7 +229,7 @@
   </div>
 
   <p id="msgLoad" class="msg">Memuatkan gelanggang...</p>
-  <p style="text-align:center;color:#64748b;font-size:11px">Versi 17</p>
+  <p style="text-align:center;color:#64748b;font-size:11px">Versi 18</p>
 </div>
 
 <script>
@@ -258,12 +266,13 @@ let tabSemasa = localStorage.getItem("arena_tab") || "misi";
 function bukaTab(nama) {
   tabSemasa = nama;
   localStorage.setItem("arena_tab", nama);
-  ["misi","latihan","dewan","kota"].forEach(x => {
+  ["misi","latihan","dewan","kedai","kota"].forEach(x => {
     $("panel" + x[0].toUpperCase() + x.slice(1)).classList.toggle("hidden", x !== nama);
   });
   document.querySelectorAll(".menuKota button").forEach(b =>
     b.classList.toggle("aktif", b.dataset.tab === nama));
   if (nama === "dewan") $("badgeDewan").textContent = "";
+  if (nama === "kedai" && watakSemasa) muatKedai();
 }
 let kelajuan = localStorage.getItem("arena_laju") === "2" ? 2 : 1;
 let bunyiOn = localStorage.getItem("arena_bunyi") !== "0";
@@ -509,7 +518,7 @@ async function semakWatak() {
     paparKemajuan();
     if (await semakBattleAktif()) return;
     tunjuk("skrinUtama");
-    bukaTab(["misi","latihan","dewan","kota"].includes(tabSemasa) ? tabSemasa : "misi");
+    bukaTab(["misi","latihan","dewan","kedai","kota"].includes(tabSemasa) ? tabSemasa : "misi");
     muatMisi();
     muatTeknikDewan();
   } catch(e) {
@@ -578,6 +587,67 @@ async function muatTeknikDewan() {
         '<small>' + (terbuka ? 'Terbuka dan terpasang' : 'Terbuka pada Level ' + t.unlock_level) + '</small></div>';
     }).join("");
   } catch(e) { $("senaraiTeknikDewan").innerHTML = '<p class="msg err">' + e.message + '</p>'; }
+}
+
+const namaSlot = {uniform:"👕 Uniform", senjata:"⚔️ Senjata", sarung_tangan:"🧤 Sarung Tangan",
+  pelindung_kaki:"👟 Pelindung Kaki", tali_pinggang:"🥋 Tali Pinggang", back_item:"🎒 Belakang"};
+async function muatKedai() {
+  try {
+    $("teksEmasKedai").textContent = "💰 Emas kau: " + watakSemasa.gold;
+    const semua = await panggil("/rest/v1/items?select=*&is_active=eq.true&price_gold=gt.0&order=slot,price_gold");
+    const milik = await panggil("/rest/v1/character_items?select=*&character_id=eq." + watakSemasa.id);
+    const petaMilik = {};
+    (milik || []).forEach(x => petaMilik[x.item_id] = x);
+    const senarai = (semua || []).filter(i =>
+      !i.martial_art_id || i.martial_art_id === watakSemasa.martial_art_id);
+    $("senaraiGear").innerHTML = senarai.map(i => {
+      const ada = petaMilik[i.id];
+      const stat = [
+        i.bonus_damage ? "+" + i.bonus_damage + " Serangan" : "",
+        i.bonus_defense ? "+" + i.bonus_defense + " Pertahanan" : "",
+        i.bonus_speed ? "+" + i.bonus_speed + " Kelajuan" : "",
+        i.bonus_hp ? "+" + i.bonus_hp + " HP" : "",
+        i.bonus_crit ? "+" + i.bonus_crit + " Crit" : ""
+      ].filter(Boolean).join(" · ");
+      const kunci = watakSemasa.level < i.required_level;
+      const takCukup = watakSemasa.gold < i.price_gold;
+      let butang;
+      if (ada && ada.is_equipped) butang = '<button disabled>✅ SEDANG DIPAKAI</button>';
+      else if (ada) butang = '<button onclick="pakaiGear(\'' + ada.id + '\')">PAKAI GEAR INI</button>';
+      else butang = '<button ' + ((kunci || takCukup) ? 'disabled' : '') +
+        ' onclick="beliGear(\'' + i.id + '\')">' +
+        (kunci ? '🔒 PERLU LEVEL ' + i.required_level :
+         takCukup ? 'EMAS TIDAK CUKUP' : '💰 BELI ' + i.price_gold + ' EMAS') + '</button>';
+      return '<div class="misi"><b>' + esc(i.name) + '</b>' +
+        '<small>' + (namaSlot[i.slot] || i.slot) +
+        (i.martial_art_id ? ' · Khas ' + (namaAliranMap[i.martial_art_id] || "") : ' · Semua aliran') +
+        ' · Level ' + i.required_level + '</small>' +
+        '<small>' + esc(i.description) + '</small>' +
+        '<small style="color:#4ade80;font-weight:700">' + stat + '</small>' + butang + '</div>';
+    }).join("");
+  } catch(e) { $("senaraiGear").innerHTML = '<p class="msg err">' + e.message + '</p>'; }
+}
+async function beliGear(itemId) {
+  document.querySelectorAll("#senaraiGear button").forEach(x => x.disabled = true);
+  try {
+    const hasil = await panggil("/rest/v1/rpc/buy_item", {
+      method: "POST", body: { p_item_id: itemId }
+    });
+    watakSemasa.gold = hasil.gold;
+    $("stGold").textContent = hasil.gold;
+    mesej("msgKedai", "✅ " + hasil.item_name + " dibeli dan terus dipakai.", true);
+    muatKedai();
+  } catch(e) { mesej("msgKedai", e.message); muatKedai(); }
+}
+async function pakaiGear(characterItemId) {
+  document.querySelectorAll("#senaraiGear button").forEach(x => x.disabled = true);
+  try {
+    const hasil = await panggil("/rest/v1/rpc/equip_item", {
+      method: "POST", body: { p_character_item_id: characterItemId }
+    });
+    mesej("msgKedai", "✅ " + hasil.item_name + " kini dipakai.", true);
+    muatKedai();
+  } catch(e) { mesej("msgKedai", e.message); muatKedai(); }
 }
 
 async function muatMisi() {
